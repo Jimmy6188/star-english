@@ -66,6 +66,7 @@ const Store = (() => {
       arena: { spell: { best: 0, plays: 0 }, clue: { best: 0, plays: 0 }, idiom: { best: 0, plays: 0 }, roo: { best: 0, plays: 0 }, flower: { best: 0, plays: 0, ocean: false }, hanzi: { best: 0, plays: 0 } }, // 竞技场纪录（v38+v40+v45海洋开关）
       td: { stars: {}, wrong: [], plays: 0 },  // 单词保卫战（v48）：关卡星级/错词池/累计场次
       geo: { lit: {}, best: {}, plays: 0 },    // 环球求知号（v48）：已点亮国家/省份 -> 日期 · 各模式最佳星级
+      cubes: { plays: 0, firstTry: 0, rounds: 0, best: {}, wrong: {}, perfectHard: 0, diff: 'easy' }, // 立体建造舱（3D 首发模块）：关卡数/首次答对数/局数/各难度最佳/答错题型池/困难全对次数/上次难度
       items: { hints: 2 },                     // 道具（v48）：锦囊数量（首次赠送 2 个试玩）
       ket: { done: [] },   // KET补全对话（v40）：已练过的对话 id
       kpCheck: {},         // 知识点小测结果（v42）：id -> {at, ok, total, verdict}
@@ -165,6 +166,9 @@ const Store = (() => {
     if (!state.geo) state.geo = { lit: {}, best: {}, plays: 0 }; /* v48：环球求知号 */
     if (!state.geo.lit) state.geo.lit = {};
     if (!state.geo.best) state.geo.best = {};
+    if (!state.cubes) state.cubes = { plays: 0, firstTry: 0, rounds: 0, best: {}, wrong: {}, perfectHard: 0, diff: 'easy' }; /* 立体建造舱（3D 首发模块） */
+    if (!state.cubes.best) state.cubes.best = {};
+    if (!state.cubes.wrong) state.cubes.wrong = {};
     if (!state.items) state.items = { hints: 2 }; /* v48：锦囊（老存档首次迁移也赠送 2 个） */
     if (state.stats && state.stats.hintUsed === undefined) state.stats.hintUsed = 0;
     let r = 0;
@@ -1264,6 +1268,37 @@ const Store = (() => {
     return got;
   }
 
+  /* ---------- 立体建造舱（3D 首发模块）：观察物体 ---------- */
+  /* 一关结束：首次答对才有金币（earnScaled 防通胀）；没答对的记下题型，下一局优先再出 */
+  function finishCubesLevel(diff, mode, firstTry) {
+    const c = state.cubes;
+    c.plays = (c.plays || 0) + 1;
+    if (firstTry) c.firstTry = (c.firstTry || 0) + 1;
+    else c.wrong[mode] = (c.wrong[mode] || 0) + 1;
+    const got = firstTry ? earnScaled('cubes', CUBES_COIN[diff] || 4) : 0;
+    checkBadges();
+    save();
+    return got;
+  }
+  /* 一局结束：记局数、各难度最佳；困难局全对记一次（配"火眼金睛"徽章） */
+  function finishCubesRound(diff, firstTryCount, n) {
+    const c = state.cubes;
+    c.rounds = (c.rounds || 0) + 1;
+    c.diff = diff;
+    c.best[diff] = Math.max(c.best[diff] || 0, firstTryCount);
+    if (diff === 'hard' && firstTryCount >= n) c.perfectHard = (c.perfectHard || 0) + 1;
+    checkBadges();
+    save();
+  }
+  /* 下一局排题用：取出错得最多的题型（最多 take 个），取走的从池里扣掉，没排上的留给以后的局 */
+  function cubesWrongModes(take) {
+    const w = state.cubes.wrong;
+    const modes = Object.keys(w).filter(m => w[m] > 0).sort((a, b) => w[b] - w[a]).slice(0, take);
+    modes.forEach(m => { w[m] -= 1; });
+    save();
+    return modes;
+  }
+
   /* ---------- 锦囊道具（v48）：金币购买，Boss战/竞技场/塔防/地球仪中移除错误项 ---------- */
   function buyHint() {
     if ((state.items.hints || 0) >= ITEM_HINT_MAX) return 'full';
@@ -1350,6 +1385,7 @@ const Store = (() => {
     writingList, saveWriting, reviewWriting,
     arenaFinish,
     finishTdLevel, addTdWrong, clearTdWrong, finishGeoRound, buyHint, useHint,
+    finishCubesLevel, finishCubesRound, cubesWrongModes,
     nextJuniorCard, markJuniorSeen,
     addCustomWords, removeCustomWord,
     exportJSON, importJSON, resetProgress, factoryReset,

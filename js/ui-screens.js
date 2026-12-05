@@ -1024,6 +1024,28 @@ function subjectTile(emoji, name, sub, go, color) {
   );
 }
 
+/* 立体建造舱（3D 首发模块）：three.js 点开才下载（gzip 后约 190KB），不拖慢首屏；
+ * 加载失败只弹提示，不影响主应用。
+ * 模块地址从主程序脚本的地址推出来（和 app.js 同目录），并带上 index.html 里的 ?v=：
+ *   不直接写相对路径，是因为 import() 的相对路径按"当前脚本文件"算而不是按页面算，容易多出一层目录；
+ *   带 ?v= 是为了避免发版后拿到旧版模块 */
+let cubesMod = null;
+function openCubes() {
+  if (cubesMod) { cubesMod.start(); return; }
+  toast('⏳ 正在打开 3D 建造舱…', 1500);
+  const app = document.querySelector('script[src*="js/app.js"]');
+  const src = app ? app.src : '';
+  const at = src.indexOf('v=');
+  const url = src ? src.replace(/app\.js.*$/, 'ui-cubes.js' + (at > 0 ? '?' + src.slice(at) : '')) : 'ui-cubes.js';
+  import(url)
+    .then(m => { cubesMod = m.default; cubesMod.start(); })
+    .catch(() => showModal({
+      title: '🧊 3D 模块没能打开',
+      build: c => c.appendChild(h('div', { style: 'line-height:1.8' }, '多半是网络不稳。请联网后再点一次。')),
+      actions: [{ label: '知道了', cls: 'btn-main big', onClick: close => close() }],
+    }));
+}
+
 function renderSubjects() {
   const slot = $('#subjects-slot');
   if (!slot) return;
@@ -1053,6 +1075,12 @@ function renderSubjects() {
     tiles.push(subjectTile('🌍', '环球求知号',
       `${(s.geo.plays || 0) ? '✅ ' : ''}已点亮 ${litW}/${GEO_WORLD.quiz.length} 国家`,
       () => GlobeUI.start(), 'var(--accent)'));
+  }
+  /* 立体建造舱（3D 首发模块）：不占打卡、纯加餐；模块点开才加载，所以这里不判断"是否已加载" */
+  if (s.cubes) {
+    tiles.push(subjectTile('🧊', '立体建造舱',
+      `观察物体 · 首答对 ${s.cubes.firstTry || 0}/${s.cubes.plays || 0} 关`,
+      () => openCubes(), 'var(--accent)'));
   }
   slot.innerHTML = '';
   slot.appendChild(h('div', { class: 'card' },

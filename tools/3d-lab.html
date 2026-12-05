@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0f1530">
+<title>🧊 3D 验证页 M0 · 技术验证</title>
+<style>
+  :root{
+    --bg:#0f1530; --card:#1a2148; --card2:#232b5c; --ink:#eef1ff; --dim:#9aa3cf;
+    --acc:#5b8cff; --ok:#4caf7d; --bad:#ff6b6b; --warn:#ffb84d; --line:#2c3573;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#eef1fb; --card:#fff; --card2:#e9edfa; --ink:#1d2547; --dim:#5b6690; --acc:#3f6fe0; --line:#d5dbf2; }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; padding-bottom:36px;}
+  .wrap{max-width:640px; margin:0 auto; padding:14px;}
+  h1{font-size:20px; margin:14px 0 4px;}
+  h1 .tag{font-size:12px; font-weight:600; color:var(--acc); background:var(--card2); border-radius:10px; padding:3px 8px; vertical-align:middle; margin-left:6px;}
+  .sub{color:var(--dim); font-size:13px; line-height:1.6; margin:0 0 12px;}
+  .card{background:var(--card); border-radius:14px; padding:12px; margin-bottom:12px;}
+  .ct{font-size:15px; font-weight:700; margin:2px 2px 8px;}
+  .row{display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:center; margin-top:8px;}
+  button{border:none; border-radius:12px; min-height:46px; padding:10px 16px; font-size:16px; font-weight:600; cursor:pointer; background:var(--card2); color:var(--ink);}
+  button:active{transform:scale(.97);}
+  button:disabled{opacity:.45; cursor:default;}
+  .primary{background:var(--acc); color:#fff;}
+  .ghost{background:transparent; border:1px solid var(--line);}
+  .seg{display:inline-flex; background:var(--card2); border-radius:12px; padding:4px; gap:4px;}
+  .seg button{background:transparent; min-height:44px; padding:6px 14px;}
+  .seg button.on{background:var(--acc); color:#fff;}
+  #stage{position:relative; width:100%; height:clamp(260px, 52vh, 520px); border-radius:12px; overflow:hidden; background:var(--card2);}
+  #stage canvas{display:block; width:100%; height:100%;}
+  #stageMsg{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; font-size:15px; line-height:1.6;}
+  .hint{text-align:center; color:var(--dim); font-size:13px; min-height:18px; margin-top:8px;}
+  .chip{background:var(--card2); border-radius:20px; padding:6px 12px; font-size:13px;}
+  .chip b{font-size:16px;}
+  .lbl{font-size:13px; color:var(--dim); margin:10px 2px 6px;}
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  td{padding:6px 4px; border-bottom:1px solid var(--line); vertical-align:top; line-height:1.45;}
+  td:first-child{color:var(--dim); white-space:nowrap; width:92px;}
+  tr:last-child td{border-bottom:none;}
+  td.word{word-break:break-all;}
+  .out{font-size:14px; line-height:1.7; margin-top:10px; text-align:center;}
+  .big{font-size:40px; font-weight:800;}
+  .dimtx{color:var(--dim); font-size:12px; line-height:1.6; margin-top:4px;}
+  .ok{color:var(--ok);} .warn{color:var(--warn);} .bad{color:var(--bad);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧊 3D 验证页<span class="tag">M0 技术验证</span></h1>
+  <p class="sub">用来确认这台平板能不能流畅跑 3D 积木。先随便玩一玩，再拉到最下面点「压力测试」。</p>
+
+  <div class="card">
+    <div id="stage"><div id="stageMsg">3D 画面加载中…</div></div>
+    <div class="hint" id="hint"></div>
+    <div class="row">
+      <div class="seg" id="modeSeg">
+        <button data-mode="add" class="on">🧱 放块</button>
+        <button data-mode="del">🧽 删块</button>
+      </div>
+    </div>
+    <div class="row">
+      <button data-view="front">前面</button>
+      <button data-view="top">上面</button>
+      <button data-view="left">左面</button>
+      <button data-view="home" class="ghost">↺ 复位视角</button>
+    </div>
+    <div class="row">
+      <button id="btnShuffle">🎲 换个造型</button>
+      <button id="btnClear" class="ghost">🗑 清空</button>
+      <span class="chip">方块 <b id="cubeCount">0</b> 块</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="ct">🖥 设备体检</div>
+    <table id="diag"><tbody></tbody></table>
+  </div>
+
+  <div class="card">
+    <div class="ct">🚀 压力测试</div>
+    <p class="sub">故意放进约 2900 块方块（真实的积木游戏一屏不到 100 块），连续转 10 秒看帧率。数字越高越流畅，接近 60 就很好。</p>
+    <div class="lbl">画面清晰度（像素比）</div>
+    <div class="seg" id="dprSeg">
+      <button data-dpr="1">省电 1×</button>
+      <button data-dpr="1.5">均衡 1.5×</button>
+      <button data-dpr="2">清晰 2×</button>
+    </div>
+    <div class="row"><button id="btnStress" class="primary">开始 10 秒测试</button></div>
+    <div class="out" id="stressOut">还没测。</div>
+  </div>
+</div>
+
+<script type="module">
+/* 3D 验证页（M0，不进正式版、不动版本锚点）：
+ *   ① 设备体检：浏览器/系统/显卡/WebGL2/离线缓存状态
+ *   ② 积木 demo：验证正式模块要用的交互——单指旋转、双指缩放、点格放块、点顶面叠块、橡皮删块、三个视角按钮
+ *   ③ 压力测试：约 2900 块方块 + 阴影连续转 10 秒，报平均/最低帧率
+ * three.js 来自 js/lib/three.min.js（tools/build-three.js 生成的本地单文件包） */
+import * as THREE from '../js/lib/three.min.js';
+
+const { OrbitControls } = THREE;
+const $ = (id) => document.getElementById(id);
+
+/* ===== 常量 ===== */
+const N = 5;                                    // 底板 5×5 格
+const MAXH = 5;                                 // 最多叠 5 层
+const PALETTE = ['#ff8a65', '#ffd54f', '#4fc3f7', '#81c784', '#ba68c8', '#f06292'];
+const HINT_DEFAULT = '👈 单指拖动旋转 · 双指捏合缩放 · 点空格子或方块顶面放积木';
+
+/* ===== 主题：跟随系统深浅色 ===== */
+const lightMQ = window.matchMedia('(prefers-color-scheme: light)');
+const THEME = {
+  dark:  { bg: '#141a3a', board: '#2a3370', grid: '#5563b8', bar: '#0f1530', ground: 0x8090d8, shadow: 0.35 },
+  light: { bg: '#dfe6f7', board: '#f6f8ff', grid: '#b9c3e6', bar: '#eef1fb', ground: 0xc8d2ea, shadow: 0.18 },
+};
+let theme = lightMQ.matches ? 'light' : 'dark';
+
+/* ===== 设备体检表 ===== */
+const diagBody = document.querySelector('#diag tbody');
+function setDiag(label, value, cls) {
+  let tr = [...diagBody.children].find(r => r.firstChild.textContent === label);
+  if (!tr) {
+    tr = document.createElement('tr');
+    tr.innerHTML = '<td></td><td class="word"></td>';
+    diagBody.appendChild(tr);
+  }
+  tr.firstChild.textContent = label;
+  tr.lastChild.textContent = value;
+  tr.lastChild.className = 'word' + (cls ? ' ' + cls : '');
+}
+
+(function fillDiag() {
+  const ua = navigator.userAgent;
+  const pick = (re) => (ua.match(re) || [])[1];
+  const android = pick(/Android (\d+(\.\d+)?)/);
+  const samsung = pick(/SamsungBrowser\/([\d.]+)/);
+  const chrome = pick(/Chrome\/([\d.]+)/);
+  const os = android ? 'Android ' + android
+    : /Windows/.test(ua) ? 'Windows'
+    : /like Mac OS X/.test(ua) ? 'iOS / iPadOS'
+    : /Mac OS X/.test(ua) ? 'macOS'
+    /* 三星浏览器等开"电脑版网页"时，系统一栏只报 Linux，认不出真实系统和版本 */
+    : /X11; Linux/.test(ua) ? (navigator.maxTouchPoints ? '电脑版网页模式（触屏设备，报的是 Linux，认不出系统版本）' : 'Linux')
+    : /Linux/.test(ua) ? 'Linux' : '（未识别）';
+  const rd = (v) => Math.round(v * 100) / 100;           // 像素比在部分浏览器里是 1.0000000298 这种值
+  setDiag('系统', os);
+  setDiag('浏览器', samsung ? '三星浏览器 ' + samsung.split('.')[0] : chrome ? 'Chrome ' + chrome.split('.')[0] : ua);
+  setDiag('打开方式', matchMedia('(display-mode: standalone)').matches ? '全屏应用（从主屏幕打开）' : '浏览器网页（有地址栏）');
+  setDiag('屏幕', `${screen.width}×${screen.height}，可视区 ${innerWidth}×${innerHeight}`);
+  setDiag('触控', navigator.maxTouchPoints ? `支持，最多 ${navigator.maxTouchPoints} 点` : '未检测到（鼠标）');
+  let webgl2 = false, gpu = '', maxTex = '';
+  try {
+    // 单独开一个上下文只为体检，查完立即释放，不占显卡资源
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (gl) {
+      webgl2 = true;
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+      maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) + ' 像素';
+      const lose = gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+    }
+  } catch (e) { /* 体检失败不影响主流程 */ }
+  setDiag('WebGL2', webgl2 ? '支持 ✓' : '不支持 ✗（3D 用不了）', webgl2 ? 'ok' : 'bad');
+  setDiag('显卡', gpu || '（浏览器未提供）');
+  setDiag('最大贴图', maxTex || '—');
+  setDiag('像素比', `${rd(window.devicePixelRatio || 1)}（本页初始按 ${rd(Math.min(2, window.devicePixelRatio || 1))} 渲染）`);
+
+  // 离线缓存：线上由主应用的 Service Worker 接管；本地调试地址（localhost）主应用的 SW 是直通不缓存的
+  (async () => {
+    const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    let txt = '未接管（第一次打开）';
+    try {
+      if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        const keys = await caches.keys();
+        let hit = false;
+        for (const k of keys) {
+          if (await (await caches.open(k)).match(location.href, { ignoreSearch: true })) { hit = true; break; }
+        }
+        txt = hit ? '已缓存，断网也能打开本页 ✓'
+          : isLocal ? '本地调试地址不缓存（只有线上地址才会离线缓存）'
+          : '已接管，本页还没缓存（联网打开一次即可）';
+      } else if (isLocal) {
+        txt = '本地调试地址不缓存（只有线上地址才会离线缓存）';
+      }
+    } catch (e) { /* 读不到缓存状态就按未接管显示 */ }
+    setDiag('离线缓存', txt, txt.startsWith('已缓存') ? 'ok' : '');
+  })();
+})();
+
+/* ===== 渲染器：r163 起 three.js 只支持 WebGL2，开不出来会抛错 ===== */
+let renderer = null;
+let initError = '';
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (e) {
+  initError = String(e && e.message ? e.message : e);
+}
+
+function init() {
+  let dpr = Math.min(2, window.devicePixelRatio || 1);
+  renderer.setPixelRatio(dpr);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const canvas = renderer.domElement;
+  const stage = $('stage');
+  stage.insertBefore(canvas, stage.firstChild);
+  $('stageMsg').style.display = 'none';
+  $('hint').textContent = HINT_DEFAULT;
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    $('stageMsg').style.display = '';
+    $('stageMsg').textContent = '3D 画面被系统回收了，刷新一下页面就好。';
+  });
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(THEME[theme].bg);
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 300);
+  const TARGET = new THREE.Vector3(0, 1, 0);
+  const HOME = { r: 12, phi: 1.0, theta: 0.7 };           // 复位视角（球坐标：半径/极角/方位角）
+  const posOf = (s) => new THREE.Vector3().setFromSphericalCoords(s.r, s.phi, s.theta).add(TARGET);
+  camera.position.copy(posOf(HOME));
+  camera.lookAt(TARGET);
+
+  /* ===== 灯光 ===== */
+  const hemi = new THREE.HemisphereLight(0xffffff, THEME[theme].ground, 1.3);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+  sun.position.set(6, 12, 7);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.left = -6;
+  sun.shadow.camera.right = 6;
+  sun.shadow.camera.top = 6;
+  sun.shadow.camera.bottom = -6;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 40;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  sun.target.position.copy(TARGET);
+  scene.add(sun, sun.target);
+
+  /* ===== 积木台：压力测试时整组隐藏 ===== */
+  const demo = new THREE.Group();
+  scene.add(demo);
+  const boardMat = new THREE.MeshStandardMaterial({ color: THEME[theme].board, roughness: 0.9 });
+  const board = new THREE.Mesh(new THREE.BoxGeometry(N, 0.3, N), boardMat);
+  board.position.y = -0.15;                              // 顶面正好在 y=0
+  board.castShadow = true;
+  board.receiveShadow = true;
+  demo.add(board);
+  const gridMat = new THREE.LineBasicMaterial({ color: THEME[theme].grid });
+  const gridPts = [];
+  for (let i = 0; i <= N; i++) {
+    const a = -N / 2 + i;
+    gridPts.push(
+      new THREE.Vector3(a, 0.002, -N / 2), new THREE.Vector3(a, 0.002, N / 2),
+      new THREE.Vector3(-N / 2, 0.002, a), new THREE.Vector3(N / 2, 0.002, a));
+  }
+  demo.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(gridPts), gridMat));
+  const shadowMat = new THREE.ShadowMaterial({ opacity: THEME[theme].shadow });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), shadowMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.301;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  /* ===== 方块 ===== */
+  const cubeGeo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
+  const matCache = new Map();
+  const cubeMat = (hex) => {
+    if (!matCache.has(hex)) matCache.set(hex, new THREE.MeshStandardMaterial({ color: hex, roughness: 0.5 }));
+    return matCache.get(hex);
+  };
+  const cells = new Map();                               // "x,y,z" → Mesh
+  const key = (x, y, z) => x + ',' + y + ',' + z;
+  const world = (x, y, z) => new THREE.Vector3(x - (N - 1) / 2, y + 0.5, z - (N - 1) / 2);
+  const pops = [];                                       // 新方块的"弹出来"动画
+  const inBounds = (x, z) => x >= 0 && x < N && z >= 0 && z < N;
+
+  function addCube(x, y, z) {
+    const color = PALETTE[(x * 3 + z * 5 + y * 7 + cells.size) % PALETTE.length];
+    const m = new THREE.Mesh(cubeGeo, cubeMat(color));
+    m.position.copy(world(x, y, z));
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.userData = { x, y, z };
+    demo.add(m);
+    cells.set(key(x, y, z), m);
+    return m;
+  }
+  function removeCube(m) {
+    cells.delete(key(m.userData.x, m.userData.y, m.userData.z));
+    demo.remove(m);
+  }
+  // 支撑没了的方块会"掉下来"：从下往上逐层清掉悬空块
+  function pruneFloating() {
+    let again = true;
+    while (again) {
+      again = false;
+      for (const m of [...cells.values()]) {
+        const { x, y, z } = m.userData;
+        if (y > 0 && !cells.has(key(x, y - 1, z))) { removeCube(m); again = true; }
+      }
+    }
+  }
+  function clear() {
+    for (const m of [...cells.values()]) removeCube(m);
+    syncCount();
+    requestRender();
+  }
+  // 随机搭一个不悬空的造型：先在底板中间走出一条相连的"地基"，再往已有方块顶上叠
+  function randomShape(n) {
+    for (const m of [...cells.values()]) removeCube(m);
+    let x = 1 + Math.floor(Math.random() * (N - 2));
+    let z = 1 + Math.floor(Math.random() * (N - 2));
+    const base = Math.max(2, Math.round(n * 0.45));
+    for (let i = 0; i < base; i++) {
+      if (!cells.has(key(x, 0, z))) addCube(x, 0, z);
+      const d = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(Math.random() * 4)];
+      x = Math.min(N - 1, Math.max(0, x + d[0]));
+      z = Math.min(N - 1, Math.max(0, z + d[1]));
+    }
+    for (let guard = 0; cells.size < n && guard < 200; guard++) {
+      const arr = [...cells.values()];
+      const { x: cx, y: cy, z: cz } = arr[Math.floor(Math.random() * arr.length)].userData;
+      if (cy + 1 < MAXH && !cells.has(key(cx, cy + 1, cz))) addCube(cx, cy + 1, cz);
+    }
+    syncCount();
+    requestRender();
+  }
+  function syncCount() { $('cubeCount').textContent = cells.size; }
+
+  /* ===== 相机控制：单指旋转、双指缩放，不许平移、不许钻到桌面以下 ===== */
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.copy(TARGET);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.enablePan = false;
+  controls.minDistance = 7;
+  controls.maxDistance = 24;
+  controls.minPolarAngle = 0.08;
+  controls.maxPolarAngle = Math.PI / 2 - 0.12;
+  controls.rotateSpeed = 0.75;
+  controls.addEventListener('change', requestRender);
+
+  /* ===== 按需渲染：画面在动（阻尼滑动/弹出动画/视角过渡/压力测试）才逐帧画，静止时不耗电 ===== */
+  let rafId = 0, lastT = 0, tween = null;
+  function tick(t) {
+    rafId = 0;
+    const dt = lastT ? Math.min(0.05, (t - lastT) / 1000) : 0.016;
+    lastT = t;
+    let busy = false;
+    if (!stress.running && controls.update(dt)) busy = true;
+    for (let i = pops.length - 1; i >= 0; i--) {
+      const p = pops[i];
+      p.t += dt / 0.22;
+      if (p.t >= 1) { p.mesh.scale.setScalar(1); pops.splice(i, 1); }
+      // 满格出场、轻轻鼓一下再回落：全程不小于 1，手快立刻点它顶面也不会打空
+      else p.mesh.scale.setScalar(1 + 0.18 * Math.sin(Math.PI * p.t));
+    }
+    if (pops.length) busy = true;
+    if (tween) {
+      tween.t = Math.min(1, tween.t + dt / 0.5);
+      const k = tween.t < 0.5 ? 2 * tween.t * tween.t : 1 - Math.pow(-2 * tween.t + 2, 2) / 2;
+      camera.position.copy(posOf({
+        r: tween.from.r + (tween.to.r - tween.from.r) * k,
+        phi: tween.from.phi + (tween.to.phi - tween.from.phi) * k,
+        theta: tween.from.theta + tween.dTheta * k,
+      }));
+      camera.lookAt(TARGET);
+      if (tween.t >= 1) { tween = null; controls.enabled = true; controls.update(); }
+      else busy = true;
+    }
+    renderer.render(scene, camera);
+    if ((busy || stress.running) && !rafId) rafId = requestAnimationFrame(tick);
+    else lastT = 0;
+  }
+  function requestRender() {
+    if (!rafId && !stress.running) rafId = requestAnimationFrame(tick);
+  }
+
+  /* ===== 点一下：放块 / 删块（和拖动旋转靠移动距离区分开） ===== */
+  let mode = 'add';
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const ptrs = new Map();
+  let multi = false;
+  let flashTimer = 0;
+  function flash(msg) {
+    $('hint').textContent = msg;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { $('hint').textContent = mode === 'del' ? '点哪块删哪块；下面的支撑没了，上面的会一起掉下来' : HINT_DEFAULT; }, 1800);
+  }
+  function tryAdd(x, y, z) {
+    if (!inBounds(x, z)) return flash('超出底板啦，只能搭在 5×5 的格子里');
+    if (y >= MAXH) return flash('已经叠到顶啦，最多 5 层');
+    if (y < 0) return;
+    if (cells.has(key(x, y, z))) return;
+    if (y > 0 && !cells.has(key(x, y - 1, z))) return flash('下面是空的，方块会掉下来');
+    const m = addCube(x, y, z);
+    pops.push({ mesh: m, t: 0 });                        // 出场"鼓一下"动画
+    syncCount();
+    requestRender();
+  }
+  function onTap(cx, cy) {
+    if (stress.running || tween) return;
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hit = raycaster.intersectObjects([...cells.values()], false)[0];
+    if (hit) {
+      const { x, y, z } = hit.object.userData;
+      if (mode === 'del') {
+        removeCube(hit.object);
+        pruneFloating();
+        syncCount();
+        requestRender();
+        return;
+      }
+      // 方块不旋转，被点面的法线就是"往哪边放"
+      const n = hit.face.normal;
+      tryAdd(x + Math.round(n.x), y + Math.round(n.y), z + Math.round(n.z));
+      return;
+    }
+    if (mode === 'del') return flash('要删块，得点在方块上');
+    const onBoard = raycaster.intersectObject(board, false)[0];
+    if (onBoard) {
+      tryAdd(Math.min(N - 1, Math.max(0, Math.floor(onBoard.point.x + N / 2))), 0,
+             Math.min(N - 1, Math.max(0, Math.floor(onBoard.point.z + N / 2))));
+    }
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), moved: false });
+    if (ptrs.size > 1) multi = true;                     // 双指手势不算点按
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const p = ptrs.get(e.pointerId);
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 12) p.moved = true;
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    const p = ptrs.get(e.pointerId);
+    ptrs.delete(e.pointerId);
+    const wasMulti = multi;
+    if (!ptrs.size) multi = false;
+    if (p && !p.moved && !wasMulti && performance.now() - p.t < 600) onTap(e.clientX, e.clientY);
+  });
+  canvas.addEventListener('pointercancel', (e) => {
+    ptrs.delete(e.pointerId);
+    if (!ptrs.size) multi = false;
+  });
+
+  /* ===== 视角按钮：绕着积木平滑转到"前面/上面/左面" ===== */
+  const VIEWS = {                                         // phi 不超过 controls.maxPolarAngle，过渡结束才不会跳一下
+    front: { r: 14, phi: 1.42, theta: 0 },
+    top: { r: 14, phi: 0.08, theta: 0 },
+    left: { r: 14, phi: 1.42, theta: -Math.PI / 2 },
+    home: HOME,
+  };
+  function viewTo(name) {
+    const to = VIEWS[name];
+    if (!to || stress.running) return;
+    const from = new THREE.Spherical().setFromVector3(camera.position.clone().sub(TARGET));
+    let dTheta = to.theta - from.theta;
+    dTheta = ((dTheta + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;   // 走最短的那一边
+    tween = { from: { r: from.radius, phi: from.phi, theta: from.theta }, to, dTheta, t: 0 };
+    controls.enabled = false;                             // 过渡期间暂停手势，避免两边抢相机
+    requestRender();
+  }
+
+  /* ===== 压力测试 ===== */
+  const stress = { running: false, mesh: null, count: 0 };
+  function buildStress() {
+    const W = 24, D = 20;
+    const spots = [];
+    for (let x = 0; x < W; x++) {
+      for (let z = 0; z < D; z++) {
+        const h = 3 + Math.floor(Math.random() * 7);      // 每根柱子 3~9 块 → 约 2900 块
+        for (let y = 0; y < h; y++) spots.push([x, y, z]);
+      }
+    }
+    const inst = new THREE.InstancedMesh(cubeGeo, new THREE.MeshStandardMaterial({ roughness: 0.55 }), spots.length);
+    const m = new THREE.Matrix4();
+    const c = new THREE.Color();
+    spots.forEach(([x, y, z], i) => {
+      m.setPosition((x - (W - 1) / 2) * 0.98, y * 0.98 + 0.5, (z - (D - 1) / 2) * 0.98);
+      inst.setMatrixAt(i, m);
+      c.set(PALETTE[(x * 7 + y * 3 + z * 5) % PALETTE.length]);
+      inst.setColorAt(i, c);
+    });
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.visible = false;
+    stress.count = spots.length;
+    stress.mesh = inst;
+    scene.add(inst);
+  }
+  async function runStress(seconds = 10) {
+    if (stress.running) return null;
+    buildStress();
+    stress.running = true;
+    controls.enabled = false;
+    $('btnStress').disabled = true;
+    demo.visible = false;
+    stress.mesh.visible = true;
+    const savedCam = camera.position.clone();
+    const savedSun = sun.position.clone();
+    const cam = sun.shadow.camera;
+    const savedShadow = [cam.left, cam.right, cam.top, cam.bottom, cam.far];
+    // 阴影范围放大到罩住整座"积木城"：太阳挪远一点，阴影相机拉宽
+    sun.position.set(24, 48, 28);
+    cam.left = -20; cam.right = 20; cam.top = 20; cam.bottom = -20; cam.far = 130;
+    cam.updateProjectionMatrix();
+    for (let i = 0; i < 5; i++) renderer.render(scene, camera);      // 预热：把着色器编译排除在计时外
+
+    let total = 0, worst = 0;
+    const perSec = [];
+    const t0 = performance.now();
+    let last = t0, winStart = t0, winFrames = 0;
+    await new Promise((resolve) => {
+      function loop() {
+        const now = performance.now();
+        const dt = now - last;
+        last = now;
+        if (dt > worst) worst = dt;
+        total++;
+        winFrames++;
+        if (now - winStart >= 1000) {
+          perSec.push(winFrames * 1000 / (now - winStart));
+          winStart = now;
+          winFrames = 0;
+          $('stressOut').textContent = `测试中… 剩 ${Math.max(0, Math.ceil(seconds - (now - t0) / 1000))} 秒`;
+        }
+        const a = (now - t0) / 1000 * 0.35 + Math.PI / 4;           // 绕着积木城匀速转
+        camera.position.set(Math.cos(a) * 36, 16, Math.sin(a) * 36);
+        camera.lookAt(0, 4, 0);
+        renderer.render(scene, camera);
+        if (now - t0 < seconds * 1000) requestAnimationFrame(loop);
+        else resolve();
+      }
+      requestAnimationFrame(loop);
+    });
+
+    demo.visible = true;
+    stress.mesh.visible = false;
+    sun.position.copy(savedSun);
+    [cam.left, cam.right, cam.top, cam.bottom, cam.far] = savedShadow;
+    cam.updateProjectionMatrix();
+    camera.position.copy(savedCam);
+    camera.lookAt(TARGET);
+    controls.enabled = true;
+    controls.update();
+    stress.running = false;
+    $('btnStress').disabled = false;
+    requestRender();
+    const elapsed = (performance.now() - t0) / 1000;
+    return {
+      avg: total / elapsed,
+      min1s: perSec.length ? Math.min(...perSec) : total / elapsed,
+      max1s: perSec.length ? Math.max(...perSec) : total / elapsed,
+      worst, count: stress.count, dpr, seconds: elapsed,
+    };
+  }
+  function showStressResult(res) {
+    const [cls, word] = res.avg >= 50 ? ['ok', '流畅'] : res.avg >= 30 ? ['warn', '基本能玩'] : ['bad', '吃力'];
+    $('stressOut').innerHTML =
+      `<div class="big ${cls}">${res.avg.toFixed(0)}<span style="font-size:16px"> 帧/秒</span></div>`
+      + `<div class="${cls}" style="font-weight:700">${word}</div>`
+      + `<div class="dimtx">最低的一秒 ${res.min1s.toFixed(0)} 帧 · 最高的一秒 ${res.max1s.toFixed(0)} 帧 · 单帧最慢 ${res.worst.toFixed(0)} 毫秒<br>`
+      + `${res.count} 块方块 + 阴影 · 像素比 ${res.dpr}</div>`
+      + `<div class="dimtx">真实积木游戏一屏不到 100 块，这里重约 30 倍。三档清晰度各测一次，对比更准。</div>`;
+  }
+
+  /* ===== 自适应与主题 ===== */
+  function resize() {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    requestRender();
+  }
+  new ResizeObserver(resize).observe(stage);
+
+  function applyTheme() {
+    const t = THEME[theme];
+    scene.background.set(t.bg);
+    boardMat.color.set(t.board);
+    gridMat.color.set(t.grid);
+    shadowMat.opacity = t.shadow;
+    hemi.groundColor.set(t.ground);
+    document.querySelector('meta[name=theme-color]').setAttribute('content', t.bar);
+    requestRender();
+  }
+  lightMQ.addEventListener('change', (e) => { theme = e.matches ? 'light' : 'dark'; applyTheme(); });
+
+  function setMode(m) {
+    mode = m;
+    [...$('modeSeg').children].forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    clearTimeout(flashTimer);
+    $('hint').textContent = m === 'del' ? '点哪块删哪块；下面的支撑没了，上面的会一起掉下来' : HINT_DEFAULT;
+  }
+  function setDpr(v) {
+    dpr = v;
+    renderer.setPixelRatio(dpr);
+    [...$('dprSeg').children].forEach(b => b.classList.toggle('on', Number(b.dataset.dpr) === v));
+    setDiag('像素比', `${Math.round((window.devicePixelRatio || 1) * 100) / 100}（本页当前按 ${v} 渲染）`);
+    resize();
+  }
+
+  /* ===== 界面接线 ===== */
+  $('modeSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.mode); });
+  $('dprSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setDpr(Number(b.dataset.dpr)); });
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => viewTo(b.dataset.view)));
+  $('btnShuffle').addEventListener('click', () => { if (!stress.running) randomShape(8 + Math.floor(Math.random() * 5)); });
+  $('btnClear').addEventListener('click', () => { if (!stress.running) clear(); });
+  $('btnStress').addEventListener('click', async () => {
+    const res = await runStress(10);
+    if (res) showStressResult(res);
+  });
+
+  /* ===== 启动 ===== */
+  setDpr([1, 1.5, 2].reduce((a, b) => Math.abs(b - dpr) < Math.abs(a - dpr) ? b : a, 1));   // 初始高亮最接近的档位
+  applyTheme();
+  resize();
+  randomShape(10);
+
+  /* 调试/自动化测试用（真实设备上排错也能用） */
+  const toScreen = (v) => {
+    const rect = canvas.getBoundingClientRect();
+    const p = v.clone().project(camera);
+    return { x: (p.x + 1) / 2 * rect.width + rect.left, y: (1 - p.y) / 2 * rect.height + rect.top };
+  };
+  window.__lab = {
+    THREE, scene, camera, renderer, cells, controls,
+    stats: () => ({ cubes: cells.size, mode, dpr, stress: stress.running, theme, rev: THREE.REVISION }),
+    screenOfCube: (x, y, z) => toScreen(world(x, y, z)),
+    screenOfTop: (x, y, z) => toScreen(world(x, y, z).add(camera.position.clone().sub(TARGET).setLength(0.2)).setY(y + 1.0)),
+    screenOfCell: (x, z) => toScreen(world(x, 0, z).setY(0)),
+    onTap, viewTo, randomShape, clear, setMode, setDpr, runStress,
+    settle: () => { for (const p of pops) p.mesh.scale.setScalar(1); pops.length = 0; requestRender(); },   // 立即结束弹出动画（自动化测试用）
+    setTheme: (t) => { theme = t === 'light' ? 'light' : 'dark'; applyTheme(); },                        // 手动切深浅色（自动化测试用）
+  };
+}
+
+if (!renderer) {
+  $('stageMsg').textContent = '😢 这台设备的浏览器开不了 3D 画面（需要 WebGL2）。换 Chrome 浏览器，或更新系统后再试。';
+  $('btnStress').disabled = true;
+  window.__lab = { error: initError };
+} else {
+  init();
+}
+</script>
+</body>
+</html>

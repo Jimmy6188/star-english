@@ -1482,6 +1482,7 @@ const SHIELD_COST = 500;         // 金币兑换连击护盾（v21 新增出口�
 const SHIELD_MAX = 5;            // 护盾持有上限（每周自动补 2 张也在上限内）
 const ITEM_HINT_COST = 30;       // 锦囊道具单价（v48：Boss战/竞技场/塔防/地球仪中移除 2 个错误项）
 const ITEM_HINT_MAX = 5;         // 锦囊持有上限（道具，与拼写提示 HINT_COST 区分）
+const CUBES_COIN = { easy: 4, medium: 6, hard: 9 };   // 立体建造舱每关金币（家长 2026-12-05 拍板：首次答对才有，走 earnScaled 递减）
 
 /* ============================================================
  * 版本更新日志：页面刷新检测到 APP_VERSION 变化时弹一次（见 app.js）
@@ -1489,6 +1490,18 @@ const ITEM_HINT_MAX = 5;         // 锦囊持有上限（道具，与拼写提�
  * 发版时在这里补一条（items: [emoji, 标题, 一句话说明]）
  * ============================================================ */
 const RELEASE_NOTES = {
+  v49: {
+    emoji: '🧊',
+    title: '立体建造舱上线：转一转、搭一搭、数一数',
+    items: [
+      ['🧊', '立体建造舱', '全新 3D 积木闯关：拖动旋转积木造型——看一看选出从前面 / 上面 / 左面看到的图形，搭一搭照图纸把积木搭出来，数一数清一共几块（被挡住的也要数！）'],
+      ['🌱', '三档难度', '简单可以随便转；中等、困难要先想后转，答完才能转动画面积木验证。首次答对才有金币：简单 4、中等 6、困难 9'],
+      ['✅', '答对答错一眼看到', '答对亮绿灯、答错亮红灯并告诉你哪里不对；一局 5 关打完成绩页，点关数可以回看每一关的正确答案'],
+      ['💡', '锦囊新用法', '建造舱里也能用锦囊：选择题帮你排除错误选项，搭一搭会把一种正确搭法当"影子"摆 6 秒'],
+      ['🏅', '3 枚新徽章', '建造舱首航、空间建筑师、火眼金睛（困难局 5 关全部首次答对）'],
+      ['🌈', '顺手修的', '日间模式下环球求知号的 ＋/－ 按钮更清楚了；平板横屏时 3D 画面和题目左右并排，不用来回滚动']
+    ]
+  },
   v48: {
     emoji: '🛡️',
     title: '单词保卫战上线 + 环球求知号地理新学科 + 锦囊道具',
@@ -1720,5 +1733,12 @@ const ACHIEVEMENTS = [
   { id: 'geo-china-all', emoji: '🏮', name: '祖国全图',  desc: '点亮全部 34 个省级行政区',
     cond: s => { if (!s.geo || typeof GEO_CHINA === 'undefined') return false; return GEO_CHINA.feats.every(f => s.geo.lit[f[0]]); } },
   { id: 'hint-first',   emoji: '💡', name: '锦囊妙计',   desc: '第一次使用锦囊求助',
-    cond: s => s.stats && (s.stats.hintUsed || 0) >= 1 }
+    cond: s => s.stats && (s.stats.hintUsed || 0) >= 1 },
+  /* 立体建造舱（3D 首发模块） */
+  { id: 'cube-first',   emoji: '🧊', name: '建造舱首航', desc: '完成第一局立体建造舱',
+    cond: s => s.cubes && (s.cubes.rounds || 0) >= 1 },
+  { id: 'cube-30',      emoji: '🏗️', name: '空间建筑师', desc: '立体建造舱累计首次答对 30 关',
+    cond: s => s.cubes && (s.cubes.firstTry || 0) >= 30 },
+  { id: 'cube-perfect', emoji: '💎', name: '火眼金睛',   desc: '困难局 5 关全部首次答对',
+    cond: s => s.cubes && (s.cubes.perfectHard || 0) >= 1 }
 ];
