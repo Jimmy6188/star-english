@@ -1046,6 +1046,24 @@ function openCubes() {
     }));
 }
 
+/* 城堡攻防战（3D 小样）：和立体建造舱一样，模块点开才加载；地址同样从主程序脚本推出来并带 ?v= */
+let battleMod = null;
+function openBattle() {
+  if (battleMod) { battleMod.start(); return; }
+  toast('⏳ 正在打开攻防战…', 1500);
+  const app = document.querySelector('script[src*="js/app.js"]');
+  const src = app ? app.src : '';
+  const at = src.indexOf('v=');
+  const url = src ? src.replace(/app\.js.*$/, 'ui-battle.js' + (at > 0 ? '?' + src.slice(at) : '')) : 'ui-battle.js';
+  import(url)
+    .then(m => { battleMod = m.default; battleMod.start(); })
+    .catch(() => showModal({
+      title: '⚔️ 3D 模块没能打开',
+      build: c => c.appendChild(h('div', { style: 'line-height:1.8' }, '多半是网络不稳。请联网后再点一次。')),
+      actions: [{ label: '知道了', cls: 'btn-main big', onClick: close => close() }],
+    }));
+}
+
 function renderSubjects() {
   const slot = $('#subjects-slot');
   if (!slot) return;
@@ -1081,6 +1099,12 @@ function renderSubjects() {
     tiles.push(subjectTile('🧊', '立体建造舱',
       `观察物体 · 首答对 ${s.cubes.firstTry || 0}/${s.cubes.plays || 0} 关`,
       () => openCubes(), 'var(--accent)'));
+  }
+  /* 城堡攻防战（3D 小样）：类皇室战争的答题出兵；模块点开才加载，所以这里不判断"是否已加载" */
+  if (s.battle) {
+    tiles.push(subjectTile('⚔️', '城堡攻防战',
+      `${(s.battle.plays || 0) ? '✅ ' : ''}答对才能出兵 · 赢 ${s.battle.wins || 0} 局`,
+      () => openBattle(), 'var(--orange, #ff9f43)'));
   }
   slot.innerHTML = '';
   slot.appendChild(h('div', { class: 'card' },

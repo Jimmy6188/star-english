@@ -67,6 +67,7 @@ const Store = (() => {
       td: { stars: {}, wrong: [], plays: 0 },  // 单词保卫战（v48）：关卡星级/错词池/累计场次
       geo: { lit: {}, best: {}, plays: 0 },    // 环球求知号（v48）：已点亮国家/省份 -> 日期 · 各模式最佳星级
       cubes: { plays: 0, firstTry: 0, rounds: 0, best: {}, wrong: {}, perfectHard: 0, diff: 'easy' }, // 立体建造舱（3D 首发模块）：关卡数/首次答对数/局数/各难度最佳/答错题型池/困难全对次数/上次难度
+      battle: { plays: 0, wins: 0, draws: 0 },   // 城堡攻防战（3D 小样）：局数/胜局数/平局数
       items: { hints: 2 },                     // 道具（v48）：锦囊数量（首次赠送 2 个试玩）
       ket: { done: [] },   // KET补全对话（v40）：已练过的对话 id
       kpCheck: {},         // 知识点小测结果（v42）：id -> {at, ok, total, verdict}
@@ -169,6 +170,7 @@ const Store = (() => {
     if (!state.cubes) state.cubes = { plays: 0, firstTry: 0, rounds: 0, best: {}, wrong: {}, perfectHard: 0, diff: 'easy' }; /* 立体建造舱（3D 首发模块） */
     if (!state.cubes.best) state.cubes.best = {};
     if (!state.cubes.wrong) state.cubes.wrong = {};
+    if (!state.battle) state.battle = { plays: 0, wins: 0, draws: 0 }; /* 城堡攻防战（3D 小样） */
     if (!state.items) state.items = { hints: 2 }; /* v48：锦囊（老存档首次迁移也赠送 2 个） */
     if (state.stats && state.stats.hintUsed === undefined) state.stats.hintUsed = 0;
     let r = 0;
@@ -1299,6 +1301,18 @@ const Store = (() => {
     return modes;
   }
 
+  /* ---------- 城堡攻防战（3D 小样）：答题出兵的实时攻防 ---------- */
+  /* 一局结束：胜 6 / 平 3 / 负 1（家长 2026-12-06 拍板，走 earnScaled 防通胀）；认输离场的不算局、不给币 */
+  function finishBattle(result) {
+    const b = state.battle;
+    b.plays = (b.plays || 0) + 1;
+    if (result === 'win') b.wins = (b.wins || 0) + 1;
+    else if (result === 'draw') b.draws = (b.draws || 0) + 1;
+    const got = earnScaled('battle', BATTLE_COIN[result] || 1);
+    save();
+    return got;
+  }
+
   /* ---------- 锦囊道具（v48）：金币购买，Boss战/竞技场/塔防/地球仪中移除错误项 ---------- */
   function buyHint() {
     if ((state.items.hints || 0) >= ITEM_HINT_MAX) return 'full';
@@ -1386,6 +1400,7 @@ const Store = (() => {
     arenaFinish,
     finishTdLevel, addTdWrong, clearTdWrong, finishGeoRound, buyHint, useHint,
     finishCubesLevel, finishCubesRound, cubesWrongModes,
+    finishBattle,
     nextJuniorCard, markJuniorSeen,
     addCustomWords, removeCustomWord,
     exportJSON, importJSON, resetProgress, factoryReset,

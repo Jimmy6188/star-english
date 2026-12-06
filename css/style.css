@@ -1740,3 +1740,119 @@ html.hween #greet-title::after { content: ' 👻'; }
   #main:has(.cb-settle) .cb-settle { padding: 16px; }
   #main:has(.cb-settle) .cb-settle .finish-stamp { display: none; }
 }
+
+/* ============================================================
+ * 城堡攻防战（3D 小样）：战场 / 手牌 / 出兵题 / 结算
+ * ============================================================ */
+.bt-level { display: flex; flex-direction: column; gap: 8px; }
+.bt-hud-left { display: flex; align-items: center; gap: 12px; }
+.bt-time, .bt-crowns {
+  padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: var(--fs-14);
+  background: var(--fill-2); border: 1.5px solid var(--line-2);
+}
+.bt-time { min-width: 64px; text-align: center; }
+.bt-time.urgent { color: var(--red); border-color: var(--red); }
+.bt-body { display: flex; flex-direction: column; gap: 8px; }
+.bt-arena { position: relative; }
+.bt-canvas {
+  width: 100%; height: clamp(240px, 46vh, 460px); display: block;
+  border-radius: var(--radius-l); background: #0e1530; touch-action: none;
+  border: 1px solid var(--line-2);
+}
+/* 战场两角的阵营标签：压在 3D 画面上，底色固定是深色，字也固定用浅色（同 .td-zbtn） */
+.bt-tag {
+  position: absolute; z-index: 5; padding: 3px 10px; border-radius: 999px;
+  background: rgba(16, 24, 50, 0.82); color: #eaf2ff; border: 1px solid var(--line-2);
+  font-size: var(--fs-12); font-weight: 700; pointer-events: none;
+}
+.bt-tag.me { left: 10px; bottom: 10px; }
+.bt-tag.foe { right: 10px; top: 10px; }
+.bt-count {
+  position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center;
+  font-size: 64px; font-weight: 800; color: #ffd166; pointer-events: none;
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+.bt-count.pop { animation: bt-pop .6s ease-out; }
+@keyframes bt-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  40% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.bt-side { display: flex; flex-direction: column; gap: 6px; }
+.bt-elixir { display: flex; align-items: center; gap: 8px; }
+/* ⚡条：紫色的"能量水"，上面一道高光 */
+.bt-bar { flex: 1; height: 18px; border-radius: 999px; background: rgba(10, 14, 34, 0.55); border: 2px solid var(--line-2); overflow: hidden; }
+.bt-bar i {
+  display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(180deg, #eeb0ff, #b45cf5 55%, #8f38d9);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.45);
+}
+.bt-elixir-num {
+  min-width: 60px; padding: 2px 10px; border-radius: 999px; text-align: center;
+  background: linear-gradient(180deg, #d873ff, #9638d2); color: #fff;
+  font-weight: 800; font-size: var(--fs-16); box-shadow: 0 2px 0 #6d24a3;
+}
+/* 连对进度：三个小圆点，亮几个 = 已经连对几题；集满变成金色"智慧祝福" */
+.bt-streak { color: var(--text-low); white-space: nowrap; font-weight: 700; }
+.bt-streak b { display: inline-block; width: 9px; height: 9px; margin-left: 4px; border-radius: 50%; background: var(--line-2); }
+.bt-streak b.on { background: var(--gold-strong, var(--gold)); box-shadow: 0 0 6px var(--gold-glow, rgba(255, 209, 102, 0.4)); }
+.bt-streak.on { color: var(--gold-strong, var(--gold)); }
+/* 手牌：按住可以拖到战场上，所以整块不交给浏览器去滚动 */
+.bt-hand { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; touch-action: none; }
+/* 手牌：上面是大的兵种图，左上角紫色费用角标（像皇室战争的卡） */
+.bt-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 6px; border-radius: 14px;
+  background: linear-gradient(180deg, #3a4782, #232d5c);
+  border: 2px solid #7f8fd0; box-shadow: 0 4px 0 #141b3a;
+  color: var(--text-hi); cursor: grab; font-family: inherit;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: transform .12s, box-shadow .12s;
+}
+.bt-card:active { transform: translateY(3px); box-shadow: 0 1px 0 #141b3a; }
+.bt-card.on { border-color: var(--gold-strong, var(--gold)); box-shadow: 0 0 0 3px var(--gold-glow, rgba(255, 209, 102, 0.35)), 0 4px 0 #b07f1c; transform: translateY(-2px); }
+.bt-card.off { filter: grayscale(.8) brightness(.8); }      /* ⚡不够：变灰 */
+.bt-card:disabled { cursor: default; }
+.bt-card:disabled:not(.off) { opacity: .8; }                /* 答题中：略淡 */
+.bt-card-top { display: flex; align-items: center; justify-content: center; width: 100%; }
+.bt-emoji { font-size: 40px; line-height: 1.15; margin-top: 4px; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, 0.35)); }
+.bt-cost {
+  position: absolute; left: 6px; top: 6px; min-width: 28px; padding: 1px 7px; border-radius: 999px; text-align: center;
+  background: linear-gradient(180deg, #d873ff, #9638d2); color: #fff;
+  font-weight: 800; font-size: var(--fs-12); box-shadow: 0 2px 0 #6d24a3;
+}
+.bt-name { font-weight: 800; font-size: var(--fs-16); }
+:root[data-theme="light"] .bt-card { background: linear-gradient(180deg, #ffffff, #dbe6f8); border-color: #a9b9dd; box-shadow: 0 4px 0 #b3c1de; }
+:root[data-theme="light"] .bt-card:active { box-shadow: 0 1px 0 #b3c1de; }
+:root[data-theme="light"] .bt-bar { background: rgba(20, 30, 70, 0.18); }
+/* 拖动时跟着手指走的牌影 */
+.bt-drag {
+  position: fixed; z-index: 9999; pointer-events: none; font-size: 46px; line-height: 1;
+  transform: translate(-50%, -70%); filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.45));
+}
+/* 出兵题：没题时是一句提示，有题时整块亮成主题色。高度留够，出题时下面的内容不会被顶走。
+   scroll-margin-bottom：窄屏出题时会自动滚进可视区（ui-battle.js renderQuestion），底部导航是固定悬浮的，
+   要多留出导航的高度，题目区才不会停在导航底下 */
+.bt-q {
+  min-height: 208px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  padding: 8px 10px; border-radius: var(--radius-m); border: 2px dashed var(--line-2);
+  scroll-margin-bottom: 84px;
+}
+.bt-q.ask { border-style: solid; border-color: var(--accent); background: var(--accent-fill); }
+.bt-q-idle { text-align: center; color: var(--text-low); font-weight: 700; line-height: 1.9; }
+.bt-q-head { text-align: center; }
+.bt-q-word { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 24px; font-weight: 800; line-height: 1.3; }
+/* 横屏可视高度小：选项比单词保卫战的卡矮一截，出题时右栏底边才不会压到底部导航 */
+.bt-opt { padding: 10px 8px; }
+.bt-q-cancel { align-self: center; }
+/* 宽而矮的屏幕（三星平板横屏 1204×592）：战场居左、手牌和题目居右，一屏放下不用来回滚动（同立体建造舱） */
+@media (min-width: 900px) and (max-height: 760px) {
+  #main:has(.bt-level) { max-width: 1160px; padding-bottom: 72px; }
+  #main:has(.bt-level) .bt-body {
+    display: grid; column-gap: 16px; align-items: start;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+  #main:has(.bt-level) .bt-canvas { height: clamp(240px, calc(100vh - 214px), 560px); }
+  #main:has(.bt-settle) .bt-settle { padding: 16px; }
+  #main:has(.bt-settle) .bt-settle .finish-stamp { display: none; }
+}
