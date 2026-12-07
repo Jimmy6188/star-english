@@ -112,6 +112,53 @@ function silhouette(cells, dir) {
   return s;
 }
 const silEq = (a, b) => a.w === b.w && a.h === b.h && a.set.size === b.set.size && [...a.set].every(k => b.set.has(k));
+
+/* ---------- 锁定视角的可推断性检查 ----------
+ * "先想后转"的初始机位就是引擎里的 HOME：r=12 / phi=1.0 / theta=0.7，看向 (0,1,0)；
+ * 方块世界坐标 = (x-2, y+0.5, z-2)。从机位对每个方块的 6 个面心各打一条射线，
+ * 全被别的方块挡住 = 从初始画面完全看不见。
+ * 用途：出题时保证"不转也能推出来"，避免孩子遇到无解关（2026-12-07 反馈）。 */
+const HOME_CAM = {
+  x: 12 * Math.sin(1.0) * Math.sin(0.7),
+  y: 1 + 12 * Math.cos(1.0),
+  z: 12 * Math.sin(1.0) * Math.cos(0.7),
+};
+function rayHitsBox(o, d, b, maxT) {
+  let t0 = 0, t1 = maxT;
+  for (const ax of ['x', 'y', 'z']) {
+    const mn = b[ax] - 0.5, mx = b[ax] + 0.5;
+    if (Math.abs(d[ax]) < 1e-9) {
+      if (o[ax] < mn || o[ax] > mx) return false;
+    } else {
+      let ta = (mn - o[ax]) / d[ax], tb = (mx - o[ax]) / d[ax];
+      if (ta > tb) { const t = ta; ta = tb; tb = t; }
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) return false;
+    }
+  }
+  return t0 < maxT - 1e-6;
+}
+function visibleCells(shape) {
+  const blocks = shape.map(c => ({ x: c.x - (N - 1) / 2, y: c.y + 0.5, z: c.z - (N - 1) / 2 }));
+  const dirs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  return shape.filter((c, idx) => {
+    const b = blocks[idx];
+    for (const [dx, dy, dz] of dirs) {
+      const fx = b.x + dx * 0.5, fy = b.y + dy * 0.5, fz = b.z + dz * 0.5;
+      const vx = fx - HOME_CAM.x, vy = fy - HOME_CAM.y, vz = fz - HOME_CAM.z;
+      const len = Math.hypot(vx, vy, vz);
+      const d = { x: vx / len, y: vy / len, z: vz / len };
+      let blocked = false;
+      for (let j = 0; j < blocks.length; j++) {
+        if (j === idx) continue;
+        if (rayHitsBox(HOME_CAM, d, blocks[j], len)) { blocked = true; break; }
+      }
+      if (!blocked) return true;
+    }
+    return false;
+  });
+}
+
 function silTweak(s, col, row, add) {
   const set = new Set(s.set);
   if (add) set.add(col + ',' + row); else set.delete(col + ',' + row);
@@ -151,11 +198,27 @@ function buildQuestion(mode, diff, shape, rng) {
   const n = shape.length;
   const L = { mode, diff: diff.id, n, shape, tries: 0, solved: false, firstTry: false, coins: 0 };
   if (mode === 'view') {
-    L.dir = pick(rng, ['front', 'top', 'left']);
+    /* 锁定视角：只允许选"从初始画面就能确定"的方向；三个方向都不行就标记 ambiguous，
+       让 makeLevel 换造型（兜底仍会出题，但 renderLevel 会解锁视角）。 */
+    let dirs = ['front', 'top', 'left'];
+    if (diff.lock) {
+      const vis = visibleCells(shape);
+      dirs = dirs.filter(d => silEq(silhouette(shape, d), silhouette(vis, d)));
+      if (!dirs.length) { L.ambiguous = true; dirs = ['front', 'top', 'left']; }
+    }
+    L.dir = pick(rng, dirs);
     const ans = silhouette(shape, L.dir);
     L.options = shuffled(rng, [ans].concat(viewDistractors(rng, ans, shape, diff.opts - 1, diff.id)));
     L.answer = L.options.findIndex(o => silEq(o, ans));
   } else if (mode === 'count') {
+    /* 锁定视角：藏起来的方块必须能用"上面有方块撑着"推出来（同列上方有可见块），
+       否则孩子不转根本没法数——这是反馈里"根本无法答对"的根因。 */
+    if (diff.lock) {
+      const vis = new Set(visibleCells(shape).map(c => key(c.x, c.y, c.z)));
+      const inferable = shape.every(c => vis.has(key(c.x, c.y, c.z))
+        || shape.some(o => vis.has(key(o.x, o.y, o.z)) && o.x === c.x && o.z === c.z && o.y > c.y));
+      if (!inferable) L.ambiguous = true;
+    }
     const near = shuffled(rng, [n - 1, n + 1, n - 2, n + 2, n + 3]).filter(v => v >= 1).slice(0, diff.opts - 1);
     L.options = shuffled(rng, [n].concat(near));
     L.answer = L.options.indexOf(n);
@@ -178,6 +241,7 @@ function makeLevel(mode, diff, seed) {
     if (shape.length < diff.n[0]) continue;
     if (Math.max(...shape.map(c => c.y)) < minH) continue;
     const cand = buildQuestion(mode, diff, shape, rng);
+    if (cand.ambiguous) continue;                 /* 锁定视角下不转就能推出来的造型 */
     if (mode !== 'view' || cand.options.length >= diff.opts) L = cand;
   }
   return L || buildQuestion(mode, diff, shape, rng);     // 兜底：实在挑不到就用最后一个造型
@@ -880,7 +944,8 @@ const CubesUI = {
       /* 看一看 / 数一数（作答），以及三种玩法的回看：摆好造型；中等、困难作答时先锁视角 */
       E.setTapHandler(null);
       E.setShape(L.shape);
-      const lock = diff.lock && !review;
+      /* 兜底：万一 40 次都没挑到可推断的造型，这一关就不锁，别让孩子无解 */
+      const lock = diff.lock && !review && !L.ambiguous;
       E.setLocked(lock);
       E.fly('home', true);
       this.lockChip.style.display = lock ? '' : 'none';

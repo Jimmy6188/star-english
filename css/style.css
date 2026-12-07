@@ -1856,3 +1856,154 @@ html.hween #greet-title::after { content: ' 👻'; }
   #main:has(.bt-settle) .bt-settle { padding: 16px; }
   #main:has(.bt-settle) .bt-settle .finish-stamp { display: none; }
 }
+
+
+/* ============================================================
+ * v51 冰原信标（嵌入 Cinderwatch 本体 + 中文学习层）
+ * 游戏在 iframe 里跑；这一层只做外框、题目卡和提示条
+ * ============================================================ */
+.cd-home { text-align: left; }
+.cd-tip { margin-top: 6px; opacity: .8; }
+/* 大陆选择 */
+.cd-lands { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.cd-land {
+  --land: var(--accent);
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 14px 10px; border-radius: var(--radius-l); cursor: pointer; font-family: inherit;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--land) 14%, transparent), rgba(20,32,52,.35));
+  border: 1.5px solid color-mix(in srgb, var(--land) 45%, transparent);
+  box-shadow: inset 0 0 28px color-mix(in srgb, var(--land) 10%, transparent);
+  transition: transform .1s;
+}
+.cd-land:active { transform: translateY(2px); }
+.cd-land.locked { opacity: .42; filter: grayscale(.7); border-style: dashed; }
+.cd-land-e { font-size: 30px; line-height: 1.1; }
+.cd-land-n { font-weight: 800; font-size: var(--fs-15); }
+.cd-land-t { color: var(--text-mid); }
+.cd-land-s { color: var(--text-low); }
+
+/* ---------- 全屏对局 ---------- */
+body.cd-playing #main { max-width: none; padding: 0; }
+body.cd-playing #topbar,
+body.cd-playing #bottomnav { display: none; }
+body.cd-playing #screen-quest { height: 100vh; height: 100dvh; }
+
+.cd-full {
+  position: fixed; inset: 0; z-index: 40;
+  background: #05080f;
+}
+.cd-frame {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%; border: 0; display: block;
+}
+.cd-overlay {
+  position: absolute; inset: 0;
+  pointer-events: none;
+}
+.cd-overlay > * { pointer-events: auto; }
+
+.cd-quit {
+  /* 右上角被游戏自己的「电脑指挥」面板占了，关到左上角资源条下面、星火按钮下方 */
+  position: absolute; left: 10px; top: 112px; z-index: 12;
+  padding: 6px 10px; min-width: 0;
+  background: rgba(24,32,48,.86); color: #cfe0f5;
+  border: 1.5px solid rgba(130,160,200,.4);
+  backdrop-filter: blur(6px);
+}
+
+/* ---------- 题目卡 ---------- */
+.cd-qbox {
+  position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
+  width: min(560px, calc(100vw - 28px)); z-index: 11;
+  pointer-events: none;
+}
+.cd-qbox > * { pointer-events: auto; }
+
+.cd-qcard {
+  padding: 14px 16px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(22,34,54,.96), rgba(10,16,28,.97));
+  border: 1.5px solid rgba(140,190,240,.45);
+  box-shadow: 0 14px 40px rgba(0,0,0,.6), inset 0 0 30px rgba(90,160,240,.10);
+  animation: cd-pop .22s ease-out;
+  backdrop-filter: blur(6px);
+}
+@keyframes cd-pop { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+.cd-qhead {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: var(--fs-12); font-weight: 700; color: #a8c8f0;
+}
+.cd-qstreak { color: #ffd166; }
+.cd-qword {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin: 8px 0 12px; font-size: 30px; font-weight: 800; color: #eaf6ff;
+  font-family: var(--font-round); letter-spacing: .02em;
+  text-shadow: 0 0 24px rgba(120,190,255,.35);
+}
+.cd-qstem {
+  margin: 10px 0 12px; font-size: var(--fs-18); font-weight: 700; line-height: 1.65;
+  color: #eaf6ff; text-align: center; letter-spacing: .01em;
+}
+.cd-qopts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cd-qopts.one-col { grid-template-columns: 1fr; }
+.cd-qopt {
+  padding: 13px 10px; border-radius: 12px; cursor: pointer; font-family: inherit;
+  background: rgba(38,56,86,.96); color: #eaf2ff;
+  font-size: var(--fs-16); font-weight: 700;
+  border: 1.5px solid rgba(120,160,210,.45);
+  transition: transform .08s, background .15s;
+}
+.cd-qopt:active { transform: translateY(2px); }
+.cd-qopt.right { background: rgba(46,150,96,.96); border-color: #7de0a8; }
+.cd-qopt.wrong { background: rgba(170,58,78,.96); border-color: #ff9bb0; }
+.cd-qskip { margin-top: 10px; text-align: right; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.cd-qskip span { font-size: var(--fs-12); color: #8fa8c8; }
+.cd-qskip .btn { color: #cfe4ff !important; border-color: rgba(140,180,225,.5); background: rgba(40,58,88,.9); }
+
+/* ---------- 提示条 ---------- */
+.cd-toast {
+  position: absolute; left: 50%; top: 12%; transform: translate(-50%, -8px);
+  z-index: 10; padding: 9px 20px; border-radius: 999px; white-space: nowrap;
+  background: rgba(8,12,22,.9); color: #ffd9a8;
+  border: 1px solid rgba(255,170,90,.5);
+  font-size: var(--fs-15); font-weight: 800; letter-spacing: .04em;
+  opacity: 0; pointer-events: none; transition: opacity .22s, transform .22s;
+  box-shadow: 0 0 26px rgba(255,150,70,.25);
+  backdrop-filter: blur(4px);
+}
+.cd-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- 结算 ---------- */
+.cd-settle { text-align: center; }
+
+/* ---------- 窄屏：选项改单列 ---------- */
+@media (max-width: 460px) {
+  .cd-qopts { grid-template-columns: 1fr; }
+  .cd-qword { font-size: 25px; }
+}
+
+/* 星火按钮：攒够了才亮 */
+.cd-spark {
+  /* 放左上角 HUD 下方：题目卡在底部中央，放底部会被挡住 */
+  position: absolute; left: 10px; top: 64px;
+  z-index: 10; padding: 9px 18px; border-radius: 999px; cursor: pointer;
+  font-family: inherit; font-size: var(--fs-15); font-weight: 800;
+  background: rgba(30, 40, 60, .9); color: #9fb4d0;
+  border: 1.5px solid rgba(120, 150, 190, .35);
+  opacity: .45; transition: opacity .2s, box-shadow .2s, background .2s;
+  backdrop-filter: blur(6px);
+}
+.cd-spark.ready {
+  opacity: 1; color: #ffe6a8;
+  background: linear-gradient(180deg, rgba(255,170,60,.9), rgba(200,110,20,.92));
+  border-color: rgba(255,210,140,.8);
+  box-shadow: 0 0 28px rgba(255,160,60,.5);
+  animation: cd-spark-pulse 1.6s ease-in-out infinite;
+}
+@keyframes cd-spark-pulse {
+  0%, 100% { box-shadow: 0 0 22px rgba(255,160,60,.45); }
+  50% { box-shadow: 0 0 40px rgba(255,190,90,.75); }
+}
+
+/* 结算页：大 emoji 取代英文印章 */
+.cd-settle-emoji { font-size: 52px; line-height: 1.1; margin: 4px 0 2px; }
+.cd-settle .finish-stamp { display: none; }

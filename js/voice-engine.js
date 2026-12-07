@@ -400,32 +400,72 @@ const VoiceEngine = {
   },
   stars(total) { return total >= 80 ? 4 : total >= 65 ? 3 : total >= 50 ? 2 : 1; },
 
-  /* ---------- LLM（OpenAI 兼容端点；思考型模型 token 被思维链耗尽时自动加倍重试） ---------- */
+  /* ---------- LLM（OpenAI 兼容端点） ----------
+   * 稳定性：单次 30 秒超时（超时给友好提示，不让孩子干等）；
+   * 网络抖动 / 429 / 5xx 自动重试一次；思考型模型 token 被思维链耗尽时 3 倍加配重试一次。 */
   async llm(messages, maxTokens) {
     const c = this.cfg();
     let base = (c.llmBase || '').trim().replace(/\/+$/, '');
     if (!base) throw new Error('未配置 AI 渠道（家长端设置里填写）');
     const url = base.endsWith('/chat/completions') ? base : base + '/chat/completions';
-    const call = async mt => fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.llmKey },
-      body: JSON.stringify({ model: c.llmModel, messages, temperature: 0.8, max_tokens: mt })
-    });
-    let res = await call(maxTokens || 700);
-    if (!res.ok) {
-      const t = await res.text();
-      throw new Error('HTTP ' + res.status + '：' + t.slice(0, 160) + (res.status === 404 ? '（检查 BaseURL 版本段 /v1 /v4 等）' : ''));
+    const request = async mt => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      try {
+        let res;
+        try {
+          res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + c.llmKey },
+            body: JSON.stringify({ model: c.llmModel, messages, temperature: 0.7, max_tokens: mt }),
+            signal: ctrl.signal
+          });
+        } catch (e) {
+          if (e && e.name === 'AbortError') {
+            const err = new Error('伙伴响应超时（30 秒），再试一次吧');
+            err.timeout = true; throw err;
+          }
+          const err = new Error('网络连接失败：' + ((e && e.message) || e));
+          err.network = true; throw err;
+        }
+        if (!res.ok) {
+          const t = await res.text();
+          const err = new Error('HTTP ' + res.status + '：' + t.slice(0, 160) + (res.status === 404 ? '（检查 BaseURL 版本段 /v1 /v4 等）' : ''));
+          err.status = res.status; throw err;
+        }
+        let j;
+        try { j = await res.json(); } catch (e) { throw new Error('AI 返回格式异常，请检查 BaseURL'); }
+        const ch = j.choices && j.choices[0];
+        const m = ch && ch.message;
+        const txt = m && m.content && m.content.trim();
+        if (!txt && ch && ch.finish_reason === 'length') return { length: true };
+        if (!txt) throw new Error('模型未返回正文（可能是思考型模型耗尽配额，建议换非思考模型如 deepseek-chat）');
+        return { txt };
+      } catch (e) {
+        if (e && e.name === 'AbortError') {
+          const err = new Error('伙伴响应超时（30 秒），再试一次吧');
+          err.timeout = true; throw err;
+        }
+        throw e;
+      } finally { clearTimeout(timer); }
+    };
+    const run = async mt => {
+      let r = await request(mt);
+      if (r.length) {
+        /* 思考型模型：思维链耗尽 token，3 倍加配重试一次 */
+        r = await request(Math.min(3000, mt * 3));
+        if (r.length) throw new Error('模型未返回正文（思考型模型可能耗尽配额，建议换非思考模型如 deepseek-chat）');
+      }
+      return r.txt;
+    };
+    try {
+      return await run(maxTokens || 700);
+    } catch (e) {
+      /* 网络抖动 / 429 / 5xx 重试一次；超时不重试（避免孩子等太久） */
+      const retry = !e.timeout && (e.network || e.status === 429 || (e.status >= 500 && e.status < 600));
+      if (!retry) throw e;
+      await new Promise(r => setTimeout(r, 600));
+      return await run(maxTokens || 700);
     }
-    let j = await res.json();
-    let m = j.choices && j.choices[0] && j.choices[0].message;
-    if ((!m || !m.content) && j.choices && j.choices[0].finish_reason === 'length') {
-      /* 思考型模型：思维链耗尽 token，自动 3 倍加配重试一次 */
-      res = await call(Math.min(3000, (maxTokens || 700) * 3));
-      j = await res.json();
-      m = j.choices && j.choices[0] && j.choices[0].message;
-    }
-    const txt = m && m.content && m.content.trim();
-    if (!txt) throw new Error('模型未返回正文（可能是思考型模型耗尽配额，建议换非思考模型如 deepseek-chat）');
-    return txt;
   }
 };

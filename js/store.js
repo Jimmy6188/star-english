@@ -68,6 +68,7 @@ const Store = (() => {
       geo: { lit: {}, best: {}, plays: 0 },    // 环球求知号（v48）：已点亮国家/省份 -> 日期 · 各模式最佳星级
       cubes: { plays: 0, firstTry: 0, rounds: 0, best: {}, wrong: {}, perfectHard: 0, diff: 'easy' }, // 立体建造舱（3D 首发模块）：关卡数/首次答对数/局数/各难度最佳/答错题型池/困难全对次数/上次难度
       battle: { plays: 0, wins: 0, draws: 0 },   // 城堡攻防战（3D 小样）：局数/胜局数/平局数
+      cinder: { plays: 0, wins: 0, best: 0, stars: {}, subj: {} },   // 信标远征（3D 塔防）：subj 按大陆存 局数/通关/最好波次
       items: { hints: 2 },                     // 道具（v48）：锦囊数量（首次赠送 2 个试玩）
       ket: { done: [] },   // KET补全对话（v40）：已练过的对话 id
       kpCheck: {},         // 知识点小测结果（v42）：id -> {at, ok, total, verdict}
@@ -171,6 +172,8 @@ const Store = (() => {
     if (!state.cubes.best) state.cubes.best = {};
     if (!state.cubes.wrong) state.cubes.wrong = {};
     if (!state.battle) state.battle = { plays: 0, wins: 0, draws: 0 }; /* 城堡攻防战（3D 小样） */
+    if (!state.cinder) state.cinder = { plays: 0, wins: 0, best: 0, stars: {}, subj: {} }; /* 信标远征（3D 塔防） */
+    if (!state.cinder.subj) state.cinder.subj = {}; /* v51：按大陆分科存成绩 */
     if (!state.items) state.items = { hints: 2 }; /* v48：锦囊（老存档首次迁移也赠送 2 个） */
     if (state.stats && state.stats.hintUsed === undefined) state.stats.hintUsed = 0;
     let r = 0;

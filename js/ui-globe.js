@@ -337,7 +337,11 @@ const GlobeUI = {
     /* 轮内重现：错过的题插到 3 题之后 */
     if (R.i >= R.queue.length) {
       if (R.wrongRe.length) {
-        R.queue = R.queue.concat(R.wrongRe.splice(0));
+        /* 重置成新的一次作答：错题在当轮已被答对过，solved 仍是 true，
+           不重置会变成永远点不动的"僵尸题"（2026-12-07 修） */
+        const re = R.wrongRe.splice(0);
+        re.forEach(x => { x.solved = false; x.reAsk = true; });
+        R.queue = R.queue.concat(re);
       } else {
         return this.finishRound();
       }
@@ -357,7 +361,7 @@ const GlobeUI = {
     if (isA) {
       this.qText.innerHTML = '';
       this.qText.appendChild(h('div', { class: 'td-q', 'data-role': 'q' },
-        h('span', { class: 'tiny' }, `第 ${R.asked + 1} 题 · 找出它`), h('div', { style: 'font-weight:800;font-size:19px' }, q.name),
+        h('span', { class: 'tiny' }, q.reAsk ? '复习 · 找出它' : `第 ${R.asked + 1} 题 · 找出它`), h('div', { style: 'font-weight:800;font-size:19px' }, q.name),
         h('button', { class: 'btn small', style: 'margin-top:6px', onclick: () => this.hintLocate(q) }, '💡 提示（帮我找）')));
       /* 不自动对准（等于报答案）；帮助走 💡按钮 或答错两次后的自动拉一把 */
     } else {
@@ -373,7 +377,7 @@ const GlobeUI = {
       }
       this.qText.innerHTML = '';
       this.qText.appendChild(h('div', { class: 'td-q', 'data-role': 'q' },
-        h('span', { class: 'tiny' }, `第 ${R.asked + 1} 题 · 这是哪？`), h('div', { class: 'tiny' }, '地球仪上亮起的地方是 →')));
+        h('span', { class: 'tiny' }, q.reAsk ? '复习 · 这是哪？' : `第 ${R.asked + 1} 题 · 这是哪？`), h('div', { class: 'tiny' }, '地球仪上亮起的地方是 →')));
       /* 四选一 */
       const ds = this.distractorNames(q);
       const opts = shuffle([{ t: q.name, ok: true }].concat(ds.map(t => ({ t, ok: false }))));
@@ -446,7 +450,7 @@ const GlobeUI = {
     if (hitName === q.name) {
       if (!q.solved) {
         q.solved = true;
-        R.asked++;
+        if (!q.reAsk) R.asked++; /* 复习题不重复计入 8 题进度 */
         if (!q.missed && !q.hinted) R.firstTry++; /* 用了提示不算首答对（星级略降但不影响通关） */
       }
       this.celebrate(q.name);
@@ -465,7 +469,7 @@ const GlobeUI = {
     if (q.type !== 'B' || R.done || q.solved) return;
     if (o.ok) {
       q.solved = true;
-      R.asked++;
+      if (!q.reAsk) R.asked++; /* 复习题不重复计入 8 题进度 */
       if (!q.missed) R.firstTry++;
       btn.classList.add('right');
       this.celebrate(q.name);

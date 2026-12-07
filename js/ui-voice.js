@@ -431,18 +431,18 @@ const VoiceUI = {
     try {
       const reply = await VoiceEngine.llm([
         { role: 'system', content:
-`你是${this.coachName()}，一个9岁中国小朋友的宠物伙伴，正在陪TA用英语聊天，当前话题：${topic.topic}。规则：
-1. 孩子说英语时你全程用英语回应，不夹中文；孩子说中文时才先用一句中文亲切回应，再给对应英文短句让TA照着说；
-2. 用超简单的英语（CEFR A1-A2），每次只说1~2个短句（总共不超过15个词）；
-3. 每次结尾带一个新追问，必须基于孩子刚说的内容往下聊，绝不重复你问过的问题；
-4. 孩子说错不要纠正语法，把正确的说法自然地用在你的回应里；
-5. 孩子的语音是童声自动转文字，可能有错词、漏词或粘连，请推测TA真正想表达的意思并自然回应，不要纠正识别错误本身；
-6. 平时绝不出现"你可以这样问我/说"这类句型支架；只有孩子明显说不出（只蹦一两个词）时，才给一个可以照着说的英文短句；
-7. 永远开心、鼓励、像一起玩，绝不评价打分；
-8. 每次回复的最后一行必须是 "CN|" 开头：把你这轮说的英文完整翻译成孩子能懂的中文（这一行是给TA点击查看的翻译，本身不算对话内容，里面不要出现英文）。` },
+`你是${this.coachName()}，9岁中国孩子的宠物伙伴，正陪TA用英语聊天。话题：${topic.topic}。
+规则：
+1. 孩子说英语→你全程英语；孩子说中文→先一句中文回应，再给英文短句。
+2. 英语 A1-A2，最多2个短句/15词；结尾接着孩子刚说的内容追问，别重复旧问题。
+3. 不纠语法，把正确说法自然带进回复；童声转文字可能有错词/漏词，按TA想说的意思回应，不纠识别错误。
+4. 平时不说"你可以这样问/说"；孩子只蹦一两个词时，才给一句可照说的英文。
+5. 开心鼓励，不打分。
+6. 最后一行只写 "CN|" + 这轮英文的完整中文翻译（不要英文）。
+只输出对话和 CN 行，不要解释或思考过程。` },
         ...history.slice(-8),
         { role: 'user', content: heard }
-      ], 700);
+      ], 300);   /* 回复只有 1~2 个短句，300 token 足够；上限小一点，模型不容易长篇大论，首字也更快 */
       /* 有效轮：入档 + 金币 + 限额 */
       const st = this._st();
       this.chatRounds++;
@@ -480,7 +480,10 @@ const VoiceUI = {
         setTimeout(() => this._chatGoodnight(), 1200);
       }
     } catch (err) {
-      box.lastChild.textContent = '⚠️ ' + this.coachEmoji() + '刚才走神了：' + err.message;
+      const msg = /超时/.test(err.message)
+        ? '网络有点慢，伙伴没来得及回答，再点 🎤 试一次吧'
+        : err.message;
+      box.lastChild.textContent = '⚠️ ' + this.coachEmoji() + '刚才走神了：' + msg;
       this._chatIdle();
     }
   },
@@ -525,6 +528,8 @@ const VoiceUI = {
         el.appendChild(h('input', { class: 'input', id: 'vcfg-llmbase', placeholder: 'BaseURL（以 /v1 /v4 等版本段结尾）', value: c.llmBase }));
         el.appendChild(h('input', { class: 'input', id: 'vcfg-llmkey', type: 'password', placeholder: 'API Key', value: c.llmKey }));
         el.appendChild(h('input', { class: 'input', id: 'vcfg-llmmodel', placeholder: '模型名（如 glm-4-flash-250414）', value: c.llmModel }));
+        el.appendChild(h('div', { class: 'tiny', style: 'margin-top:2px;color:var(--text-low)' },
+          '建议用非思考模型（如 glm-4-flash / deepseek-chat）；思考型模型会先“想”很久，聊天会明显变慢'));
         el.appendChild(h('div', { class: 'tiny', style: 'margin-top:8px' }, '③ 伙伴与语速'));
         el.appendChild(h('input', { class: 'input', id: 'vcfg-coach', placeholder: 'AI 教练名字（默认用伙伴的名字）', value: c.coachName }));
         el.appendChild(h('div', { class: 'tiny', style: 'margin-top:6px' },

@@ -14,7 +14,8 @@ const DefenseUI = {
   sessionWins: 0,    // 本次会话连续关数（≥3 提醒休息）
 
   /* ---------- 入口：选册 ---------- */
-  start() {
+  /* skipHowTo：换速度/换方向等重渲染时跳过玩法弹窗（进入模块时已经弹过一次） */
+  start(skipHowTo) {
     setQuestSub('var(--purple)');
     showScreen('quest');
     const root = $('#quest-root');
@@ -36,13 +37,32 @@ const DefenseUI = {
       h('div', { class: 'td-gear-row' }, gears.map(g =>
         h('button', {
           class: 'btn small td-gear-btn' + (gear === g[0] ? ' btn-on' : ''),
-          onclick: () => { Sound.tap(); Store.setSetting('tdSpeed', g[0]); this.start(); }
+          onclick: () => { Sound.tap(); Store.setSetting('tdSpeed', g[0]); this.start(true); }
         }, (gear === g[0] ? '✅ ' : '') + g[1]))),
       h('div', { class: 'tiny', style: 'margin-top:6px' }, gears.find(g => g[0] === gear)[2])
     ));
-    TD_BOOKS.forEach(b => root.appendChild(this.bookCard(b)));
+    /* 题目方向（v50 反馈：词太简单，加挑战档） */
+    const challenge = !!Store.state.settings.tdChallenge;
+    root.appendChild(h('div', { class: 'card td-gear' },
+      h('div', { class: 'tiny', style: 'font-weight:700;margin-bottom:6px' }, '🎯 题目方向'),
+      h('div', { class: 'td-gear-row' },
+        h('button', {
+          class: 'btn small td-gear-btn' + (challenge ? '' : ' btn-on'),
+          onclick: () => { Sound.tap(); Store.setSetting('tdChallenge', false); this.start(true); }
+        }, (challenge ? '' : '✅ ') + '📖 认词 英→中'),
+        h('button', {
+          class: 'btn small td-gear-btn' + (challenge ? ' btn-on' : ''),
+          onclick: () => { Sound.tap(); Store.setSetting('tdChallenge', true); this.start(true); }
+        }, (challenge ? '✅ ' : '') + '🔥 挑战 中→英')),
+      h('div', { class: 'tiny', style: 'margin-top:6px' }, challenge
+        ? '看中文选英文，考回忆；没有发音提示，难度更高'
+        : '看英文选中文，认词为主；单词怪会自动读英文')
+    ));
+    /* 本学期优先：当前册放最前并自动展开（反馈：别让孩子从三上复习词打起） */
+    TD_BOOKS.slice().sort((a, b) => (b.current ? 1 : 0) - (a.current ? 1 : 0))
+      .forEach(b => root.appendChild(this.bookCard(b, !!b.current)));
     root.appendChild(h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => { Sound.tap(); showScreen('home'); } }, '🏠 回首页'));
-    if ((Store.state.td.plays || 0) === 0) this.howTo();
+    if (!skipHowTo && (Store.state.td.plays || 0) === 0) this.howTo();
   },
 
   howTo() {
@@ -54,17 +74,18 @@ const DefenseUI = {
         h('div', {}, '2️⃣ 认出它，点下面正确的「中文意思」卡 → 星舰开火！'),
         h('div', {}, '3️⃣ 点错了怪物会「加速」，别让它撞到星舰 ❤'),
         h('div', {}, '4️⃣ 每关最后的「头盔大 Boss」 要连对 3 个词才能击落'),
-        h('div', { class: 'tiny', style: 'margin-top:6px' }, '拿不准就点「🔊 听单词」再听一遍；答错的词下一局会再来找你'))),
+        h('div', { class: 'tiny', style: 'margin-top:6px' }, '拿不准就点「🔊 听单词」再听一遍；答错的词下一局会再来找你'),
+        h('div', { class: 'tiny', style: 'margin-top:4px' }, '🔥 挑战档反过来：单词怪顶中文，选英文单词，没有发音提示'))),
       actions: [{ label: '明白了！', cls: 'btn-main big', onClick: close => { Sound.tap(); close(); } }],
     });
   },
 
-  bookCard(b) {
+  bookCard(b, expanded) {
     const units = b.units;
     const passed = units.filter(u => (Store.state.td.stars[u.id] || 0) >= 1).length;
     const starsAll = units.reduce((a, u) => a + (Store.state.td.stars[u.id] || 0), 0);
     const mixedId = b.id + '-mix';
-    const list = h('div', { class: 'td-levels', style: 'display:none' });
+    const list = h('div', { class: 'td-levels', style: expanded ? '' : 'display:none' });
     const renderLevels = () => {
       list.innerHTML = '';
       units.forEach(u => {
@@ -78,18 +99,26 @@ const DefenseUI = {
         h('span', { class: 'td-lv-name' }, '📚 全书混合闯关'),
         h('span', { class: 'td-lv-stars' }, mst ? '⭐'.repeat(mst) : '☆☆☆')));
     };
+    const toggleLabel = h('span', { class: 'tiny' }, expanded ? '收起 ▴' : '展开 ▾');
     const card = h('div', { class: 'card td-book' + (b.current ? ' td-book-cur' : '') },
       h('button', {
         class: 'td-book-head', style: 'all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%',
-        onclick: () => { Sound.tap(); renderLevels(); list.style.display = list.style.display === 'none' ? '' : 'none'; }
+        onclick: () => {
+          Sound.tap();
+          const open = list.style.display === 'none';
+          if (open) renderLevels();
+          list.style.display = open ? '' : 'none';
+          toggleLabel.textContent = open ? '收起 ▴' : '展开 ▾';
+        }
       },
         h('span', { style: 'font-size:24px' }, b.emoji),
         h('div', { class: 'math-info', style: 'flex:1;text-align:left' },
           h('div', { style: 'font-weight:800' }, b.name, b.current ? h('span', { class: 'chip', style: 'margin-left:6px' }, '本学期') : ''),
           h('div', { class: 'tiny' }, `${b.tag} · 通过 ${passed}/${units.length} · 总 ⭐${starsAll}`)),
-        h('span', { class: 'tiny' }, '展开 ▾')),
+        toggleLabel),
       list
     );
+    if (expanded) renderLevels();
     return card;
   },
 
@@ -138,10 +167,11 @@ const DefenseUI = {
 
   /* ---------- 开一关 ---------- */
   play(book, unit) {
+    const challenge = !!Store.state.settings.tdChallenge;
     const levelId = unit ? unit.id : book.id + '-mix';
     const words = this.buildLevelWords(book, unit);
     this.G = {
-      book, unit, levelId, words,
+      book, unit, levelId, words, challenge,
       total: words.length, killed: 0,
       hearts: 3, combo: 0, maxCombo: 0,
       monsters: [], fx: [], stars: [],
@@ -158,7 +188,7 @@ const DefenseUI = {
     this.comboEl = h('div', { class: 'td-combo tiny' }, '');
     this.progEl = h('div', { class: 'bar slim td-prog' }, h('i', { style: 'width:0%' }));
     const pauseBtn = h('button', { class: 'btn small', onclick: () => this.pause() }, '⏸️');
-    const exitBtn = h('button', { class: 'btn small', onclick: () => { Sound.tap(); this.stop(); this.start(); } }, '✖️');
+    const exitBtn = h('button', { class: 'btn small', onclick: () => { Sound.tap(); this.stop(); this.start(true); } }, '✖️');
     /* 卡片区（HTML，含锦囊/重听按钮） */
     this.cardsEl = h('div', { class: 'td-cards' });
     this.hintEl = hintBtn(this.cardsEl);
@@ -173,7 +203,7 @@ const DefenseUI = {
         h('div', { style: 'display:flex;align-items:center;gap:6px' }, pauseBtn, exitBtn)),
       h('div', { class: 'td-prog-wrap' }, this.progEl, h('span', { class: 'tiny td-prog-num', 'data-role': 'prognum' }, `0/${this.G.total}`)),
       this.canvas,
-      h('div', { class: 'td-cards-zone' }, this.cardsEl, h('div', { class: 'td-tools' }, this.hintEl, this.speakEl))
+      h('div', { class: 'td-cards-zone' }, this.cardsEl, h('div', { class: 'td-tools' }, this.hintEl, challenge ? '' : this.speakEl))
     ));
     this.resize();
     window.addEventListener('resize', this._onResize = () => this.resize());
@@ -259,12 +289,12 @@ const DefenseUI = {
         class: 'td-card', 'data-ok': o.ok ? '1' : '0',
         onclick: e => this.onCard(o, e.currentTarget),
       },
-        h('div', { class: 'td-card-zh' }, o.w.zh)));
+        h('div', { class: 'td-card-zh' }, G.challenge ? o.w.w : o.w.zh)));
     });
     this.hintEl.textContent = '💡 锦囊×' + ((Store.state.items.hints || 0));
-    /* 报单词：先掐掉上一段音频再读，杜绝串音 */
+    /* 报单词：先掐掉上一段音频再读，杜绝串音；挑战档（中→英）不能读英文，否则等于报答案 */
     Sound.stopSpeak();
-    if (word) Sound.speakWord(word.w);
+    if (word && !G.challenge) Sound.speakWord(word.w);
   },
   onCard(o, btn) {
     const G = this.G;
@@ -456,7 +486,7 @@ const DefenseUI = {
         ctx.globalAlpha = 1;
       }
       const word = m.words[0];
-      const label = word ? word.w : '';
+      const label = word ? (G.challenge ? word.zh : word.w) : '';
       ctx.font = `700 ${m.boss ? 15 : 13}px sans-serif`;
       const wpx = Math.max(ctx.measureText(label).width + 22, 52);
       const bx = m.x, by = y - size * 0.92;
@@ -494,7 +524,7 @@ const DefenseUI = {
       build: c => c.appendChild(h('div', { style: 'line-height:2' }, '休息一下，单词怪等你回来～')),
       actions: [
         { label: '▶️ 继续', cls: 'btn-main big', onClick: close => { close(); G.running = true; } },
-        { label: '📖 选关', cls: 'big', onClick: close => { close(); this.stop(); this.start(); } },
+        { label: '📖 选关', cls: 'big', onClick: close => { close(); this.stop(); this.start(true); } },
       ],
     });
   },
@@ -523,7 +553,7 @@ const DefenseUI = {
     const wrongWords = G.words.filter(w => { /* 本关点错过的词 = 错题池里本册最新的 */
       return (Store.state.td.wrong || []).some(x => x.w === w.w && x.bookId === G.book.id);
     });
-    const lvName = G.unit ? G.unit.name : '全书混合';
+    const lvName = (G.challenge ? '🔥挑战 · ' : '') + (G.unit ? G.unit.name : '全书混合');
     const petLine = (typeof PET_LINES !== 'undefined' && PET_LINES.praise) ? `"${rnd(PET_LINES.praise)}" —— ${Store.state.pet.name}` : '';
     const root = $('#quest-root');
     root.innerHTML = '';
@@ -542,7 +572,7 @@ const DefenseUI = {
       petLine ? h('div', { class: 'finish-pet' }, petLine) : '',
       h('div', { class: 'modal-actions', style: 'margin-top:14px' },
         h('button', { class: 'btn btn-main big', onclick: () => { Sound.tap(); this.play(G.book, G.unit); } }, win ? '🔁 再来一次' : '🔄 再挑战'),
-        h('button', { class: 'btn big', onclick: () => { Sound.tap(); this.start(); } }, '📖 选关')),
+        h('button', { class: 'btn big', onclick: () => { Sound.tap(); this.start(true); } }, '📖 选关')),
     ));
     this.stop();
   },

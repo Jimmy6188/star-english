@@ -1064,6 +1064,24 @@ function openBattle() {
     }));
 }
 
+/* 冰原信标（3D 塔防 · Cinderwatch 风格）：和攻防战一样点开才加载 */
+let cinderMod = null;
+function openCinder() {
+  if (cinderMod) { cinderMod.start(); return; }
+  toast('⏳ 正在点亮冰原…', 1500);
+  const app = document.querySelector('script[src*="js/app.js"]');
+  const src = app ? app.src : '';
+  const at = src.indexOf('v=');
+  const url = src ? src.replace(/app\.js.*$/, 'ui-cinder.js' + (at > 0 ? '?' + src.slice(at) : '')) : 'ui-cinder.js';
+  import(url)
+    .then(m => { cinderMod = m.default; cinderMod.start(); })
+    .catch(() => showModal({
+      title: '🔥 3D 模块没能打开',
+      build: c => c.appendChild(h('div', { style: 'line-height:1.8' }, '多半是网络不稳。请联网后再点一次。')),
+      actions: [{ label: '知道了', cls: 'btn-main big', onClick: close => close() }],
+    }));
+}
+
 function renderSubjects() {
   const slot = $('#subjects-slot');
   if (!slot) return;
@@ -1105,6 +1123,16 @@ function renderSubjects() {
     tiles.push(subjectTile('⚔️', '城堡攻防战',
       `${(s.battle.plays || 0) ? '✅ ' : ''}答对才能出兵 · 赢 ${s.battle.wins || 0} 局`,
       () => openBattle(), 'var(--orange, #ff9f43)'));
+  }
+  /* 信标远征（3D 塔防 · 微缩地台风格）：模块点开才加载 */
+  if (s.cinder) {
+    const sub = s.cinder.subj || {};
+    const en = sub.en || { plays: s.cinder.plays || 0, best: s.cinder.best || 0 };
+    const cn = sub.cn || { plays: 0, best: 0 };
+    const played = (en.plays || 0) + (cn.plays || 0);
+    tiles.push(subjectTile('🔥', '信标远征',
+      `${played ? '✅ ' : ''}英语第 ${en.best || 0} 波 · 语文第 ${cn.best || 0} 波`,
+      () => openCinder(), 'var(--cyan, #6ad0ff)'));
   }
   slot.innerHTML = '';
   slot.appendChild(h('div', { class: 'card' },

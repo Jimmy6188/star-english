@@ -31,6 +31,13 @@ const ELIXIR_SEC = 1.4;          // 多少秒涨 1 滴⚡（皇室战争是 2.8 
  *   0.75 时典型孩子（认 75% 的词、常速）只赢 12~22%；0.3 时常速孩子赢 65~100%、慢速孩子赢 13~93%。
  *   认词多少和答题快慢影响差不多大（各差约 35 个百分点），选路习惯影响小；真机试玩后按孩子实际情况再调 */
 const AI_CFG = { rate: 0.3, goalMin: 5, goalSpan: 4, wait: 1.0, waitSpan: 0.8 };
+/* 电脑出兵速度三档（v50 反馈：孩子答题快时电脑很快被打败，太容易了）。
+ * 只改 ⚡ 回复倍率，出兵目标/间隔沿用 AI_CFG；默认标准 0.5。 */
+const AI_PRESETS = {
+  easy:   { rate: 0.3, name: '🐢 轻松', desc: '电脑出兵慢，先熟悉规则' },
+  normal: { rate: 0.5, name: '🚶 标准', desc: '电脑跟得上常速答题' },
+  hard:   { rate: 0.7, name: '🚀 挑战', desc: '答题快也压得住，容易翻车' },
+};
 const START_ELIXIR = 5;
 const STREAK_N = 3;              // 连对几题触发智慧祝福
 const REQUEUE_AFTER = 8;         // 答错的词隔几题再出一次
@@ -1002,7 +1009,8 @@ const BattleUI = {
   els: {},                 // 本局的界面元素
 
   /* ---------- 入口：主页 ---------- */
-  start() {
+  /* skipHowTo：换设置等重渲染时跳过玩法弹窗（进入模块时已经弹过一次） */
+  start(skipHowTo) {
     /* 上一局没打完、只是切去了别的页面（底部导航）：回冒险屏接着打（回来自动继续） */
     if (this.G && !this.G.over && this.E && this.E.canvas.isConnected) {
       setQuestSub('var(--orange, #ff9f43)');
@@ -1013,6 +1021,9 @@ const BattleUI = {
     setQuestSub('var(--orange, #ff9f43)');
     showScreen('quest');
     const b = Store.state.battle || {};
+    const aiKey = AI_PRESETS[Store.state.settings.battleAi] ? Store.state.settings.battleAi : 'normal';
+    const dirKey = Store.state.settings.battleDir === 'zh2en' ? 'zh2en' : 'en2zh';
+    const bankKey = TD_BOOKS.some(x => x.id === Store.state.settings.battleBank) ? Store.state.settings.battleBank : 'all';
     const root = $('#quest-root');
     root.innerHTML = '';
     root.appendChild(h('div', { class: 'card td-home' },
@@ -1023,9 +1034,33 @@ const BattleUI = {
           h('div', { class: 'tiny' }, '答对单词才能出兵 · 推掉对方王塔')),
         h('button', { class: 'btn small', onclick: () => this.howTo() }, '❓玩法')),
       h('div', { class: 'tiny td-eco-tip' }, `已打 ${b.plays || 0} 局 · 赢 ${b.wins || 0} 局 · 一局 3 分钟`),
+      h('div', { class: 'tiny', style: 'font-weight:700;margin-top:10px;margin-bottom:6px' }, '🎯 题目方向'),
+      h('div', { class: 'td-gear-row' }, [['en2zh', '📖 英→中'], ['zh2en', '🔥 中→英']].map(([k, label]) =>
+        h('button', {
+          class: 'btn small td-gear-btn' + (dirKey === k ? ' btn-on' : ''),
+          onclick: () => { Sound.tap(); Store.setSetting('battleDir', k); this.start(true); }
+        }, (dirKey === k ? '✅ ' : '') + label))),
+      h('div', { class: 'tiny', style: 'margin-top:6px' }, dirKey === 'zh2en'
+        ? '看中文选英文，考回忆；没有发音提示'
+        : '看英文选中文，认词为主；出题时会自动读英文'),
+      h('div', { class: 'tiny', style: 'font-weight:700;margin-top:10px;margin-bottom:6px' }, '📚 题库范围'),
+      h('div', { class: 'td-gear-row' }, [['all', '全部']].concat(TD_BOOKS.map(x => [x.id, x.name.replace('年级', '').replace('册', '')])).map(([k, label]) =>
+        h('button', {
+          class: 'btn small td-gear-btn' + (bankKey === k ? ' btn-on' : ''),
+          onclick: () => { Sound.tap(); Store.setSetting('battleBank', k); this.start(true); }
+        }, (bankKey === k ? '✅ ' : '') + label))),
+      h('div', { class: 'tiny', style: 'font-weight:700;margin-top:10px;margin-bottom:6px' }, '🤖 电脑出兵速度'),
+      h('div', { class: 'td-gear-row' }, Object.entries(AI_PRESETS).map(([k, v]) => {
+        const on = aiKey === k;
+        return h('button', {
+          class: 'btn small td-gear-btn' + (on ? ' btn-on' : ''),
+          onclick: () => { Sound.tap(); Store.setSetting('battleAi', k); this.start(true); }
+        }, (on ? '✅ ' : '') + v.name);
+      })),
+      h('div', { class: 'tiny', style: 'margin-top:6px' }, AI_PRESETS[aiKey].desc),
       h('button', { class: 'btn btn-main big', style: 'margin-top:12px', onclick: () => { Sound.tap(); this.play(); } }, '⚔️ 开战！'),
       h('button', { class: 'btn', style: 'margin-top:8px', onclick: () => { Sound.tap(); showScreen('home'); } }, '🏠 回首页')));
-    if (!(b.plays || 0)) this.howTo();
+    if (!skipHowTo && !(b.plays || 0)) this.howTo();
   },
 
   howTo() {
@@ -1055,6 +1090,8 @@ const BattleUI = {
     const G = this.G = {
       sess, phase: 'count', over: false, paused: false, autoPaused: false,
       t: 0, clock: 0, elixir: START_ELIXIR, foeElixir: START_ELIXIR,
+      aiRate: (AI_PRESETS[Store.state.settings.battleAi || 'normal'] || AI_PRESETS.normal).rate,
+      zh2en: Store.state.settings.battleDir === 'zh2en',   /* 中→英：怪/题目给中文，选项是英文 */
       units: [], shots: [], needClean: false,
       towers: [
         mk('me', 'lane', 0, -4.6, LANE_Z[0]), mk('me', 'lane', 1, -4.6, LANE_Z[1]), mk('me', 'king', -1, -7.6, 0),
@@ -1232,15 +1269,18 @@ const BattleUI = {
   },
 
   /* ---------- 出题 ---------- */
-  /* 词表 = 外研版三册全部单词打乱；错词池里最新的两个排到最前面先练 */
+  /* 词表 = 所选范围（全部 / 某一册）打乱；错词池里同范围最新的两个排到最前面先练 */
   buildDeck() {
     const all = [];
-    if (typeof TD_BOOKS !== 'undefined') {
-      TD_BOOKS.forEach(b => b.units.forEach(u => u.words.forEach(w => all.push({ w: w.w, zh: w.zh, bookId: b.id, unitId: u.id }))));
-    }
+    const bank = Store.state.settings.battleBank || 'all';
+    const books = (typeof TD_BOOKS !== 'undefined')
+      ? (bank === 'all' ? TD_BOOKS : TD_BOOKS.filter(b => b.id === bank))
+      : [];
+    (books.length ? books : (typeof TD_BOOKS !== 'undefined' ? TD_BOOKS : [])).forEach(b =>
+      b.units.forEach(u => u.words.forEach(w => all.push({ w: w.w, zh: w.zh, bookId: b.id, unitId: u.id }))));
     const deck = shuffle(all);
-    (Store.state.td.wrong || []).slice(-2).reverse().forEach(x => {
-      if (x && x.w) deck.unshift({ w: x.w, zh: x.zh, bookId: x.bookId, unitId: x.unitId || '', fromPool: true });
+    (Store.state.td.wrong || []).filter(x => x && x.w && (bank === 'all' || x.bookId === bank)).slice(-2).reverse().forEach(x => {
+      deck.unshift({ w: x.w, zh: x.zh, bookId: x.bookId, unitId: x.unitId || '', fromPool: true });
     });
     return deck;
   },
@@ -1276,7 +1316,7 @@ const BattleUI = {
     this.setFeedback('', '');
     this.renderQuestion();
     Sound.stopSpeak();                            // 先掐掉上一段朗读再报单词，杜绝串音
-    Sound.speakWord(G.pending.q.w);
+    if (!G.zh2en) Sound.speakWord(G.pending.q.w); /* 中→英不能读英文，否则等于报答案 */
   },
   cancelAsk() {
     const G = this.G;
@@ -1290,20 +1330,20 @@ const BattleUI = {
     const G = this.G, P = G && G.pending, box = this.els.q;
     if (!box) return;
     if (!P) return this.showIdle();
-    const q = P.q, u = UNITS[P.card];
-    const opts = shuffle([{ zh: q.zh, ok: true }].concat(this.distractors(q, 3).map(w => ({ zh: w.zh, ok: false }))));
+    const q = P.q, u = UNITS[P.card], zh2en = G.zh2en;
+    const opts = shuffle([{ w: q.w, zh: q.zh, ok: true }].concat(this.distractors(q, 3).map(w => ({ w: w.w, zh: w.zh, ok: false }))));
     box.className = 'bt-q ask';
     box.innerHTML = '';
     /* 逐个追加：appendChild 只认第一个参数，写成 appendChild(a, b, c) 会静默丢掉后三个 */
     box.append(
       h('div', { class: 'tiny bt-q-head' }, `答对才能出兵：${u.emoji}${u.name} → ${LANE_NAME[P.lane]}`),
       h('div', { class: 'bt-q-word' },
-        q.w,
-        h('button', { class: 'btn small', onclick: () => { Sound.stopSpeak(); Sound.speakWord(q.w); } }, '🔊')),
+        zh2en ? q.zh : q.w,
+        zh2en ? null : h('button', { class: 'btn small', onclick: () => { Sound.stopSpeak(); Sound.speakWord(q.w); } }, '🔊')),
       h('div', { class: 'td-cards' }, opts.map(o => h('button', {
         class: 'td-card bt-opt', 'data-ok': o.ok ? '1' : '0',
         onclick: e => this.answer(o.ok, e.currentTarget),
-      }, h('div', { class: 'td-card-zh' }, o.zh)))),
+      }, h('div', { class: 'td-card-zh' }, zh2en ? o.w : o.zh)))),
       h('button', { class: 'btn small bt-q-cancel', onclick: () => this.cancelAsk() }, '✖️ 先不出这个兵'));
     /* 窄屏（手机竖屏）题目区会落到首屏之外：出题时滚进来；本来就全看得见时什么都不做 */
     box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -1435,6 +1475,7 @@ const BattleUI = {
     const G = this.G, q = document.getElementById('screen-quest');
     if (!G || G.over || !q) return;
     const active = q.classList.contains('active');
+    if (!active) this.clearDragGhosts();           /* 切走时别把拖拽幽灵留在别的页面 */
     if (!active && !G.paused) { G.autoPaused = true; this.halt(); }
     else if (active && G.paused && G.autoPaused) this.resume();
   },
@@ -1616,7 +1657,7 @@ const BattleUI = {
   /* 电脑：⚡比孩子涨得慢、不答题。我方有兵过了河就去堵那一路，否则两路轮流出兵 */
   updateAI(dt, mult) {
     const G = this.G, ai = G.ai;
-    G.foeElixir = Math.min(ELIXIR_MAX, G.foeElixir + dt / ELIXIR_SEC * AI_CFG.rate * mult);
+    G.foeElixir = Math.min(ELIXIR_MAX, G.foeElixir + dt / ELIXIR_SEC * (G.aiRate || AI_CFG.rate) * mult);
     ai.timer -= dt;
     if (ai.timer > 0 || G.foeElixir < ai.goal) return;
     ai.timer = AI_CFG.wait + Math.random() * AI_CFG.waitSpan;
@@ -1676,6 +1717,11 @@ const BattleUI = {
     fb.textContent = text;
   },
 
+  /* 拖拽幽灵挂在 body 上：局面结束时若正在拖牌，手牌按钮会被整块替换，
+   * pointerup 不会再来，幽灵就会一直停在结算页（反馈：结算页卡着一张弓箭）。
+   * 所有收尾路径统一清一遍。 */
+  clearDragGhosts() { document.querySelectorAll('.bt-drag').forEach(el => el.remove()); },
+
   /* ---------- 收尾 ---------- */
   finish() {
     const G = this.G;
@@ -1683,6 +1729,7 @@ const BattleUI = {
     G.over = true;
     G.phase = 'over';
     G.pending = null;
+    this.clearDragGhosts();
     if (!G.result) {                               // 时间到：先比推塔数，相同再比三座塔剩余血量之和
       const c = G.crowns;
       if (c.me !== c.foe) G.result = c.me > c.foe ? 'win' : 'lose';
@@ -1705,6 +1752,7 @@ const BattleUI = {
     const G = this.G;
     const win = G.result === 'win', draw = G.result === 'draw';
     const petLine = win && typeof PET_LINES !== 'undefined' && PET_LINES.praise ? `"${rnd(PET_LINES.praise)}" —— ${Store.state.pet.name}` : '';
+    this.clearDragGhosts();
     this.els = {};
     const root = $('#quest-root');
     root.innerHTML = '';
@@ -1721,7 +1769,7 @@ const BattleUI = {
       petLine ? h('div', { class: 'finish-pet' }, petLine) : '',
       h('div', { class: 'modal-actions', style: 'margin-top:14px' },
         h('button', { class: 'btn btn-main big', onclick: () => { Sound.tap(); this.play(); } }, '🔁 再来一局'),
-        h('button', { class: 'btn big', onclick: () => { Sound.tap(); this.start(); } }, '⚔️ 回主页'))));
+        h('button', { class: 'btn big', onclick: () => { Sound.tap(); this.start(true); } }, '⚔️ 回主页'))));
   },
 
   pause() {
@@ -1742,11 +1790,11 @@ const BattleUI = {
   giveUp() {
     Sound.stamp();
     this.teardown();
-    this.start();
+    this.start(true);
   },
   confirmQuit() {
     const G = this.G;
-    if (!G) return this.start();
+    if (!G) return this.start(true);
     if (G.over) return this.giveUp();
     Sound.tap();
     showModal({
@@ -1763,6 +1811,7 @@ const BattleUI = {
   alive(G) { return this.G === G && !G.over; },
   teardown() {
     this.halt();
+    this.clearDragGhosts();
     if (this._screenObs) { this._screenObs.disconnect(); this._screenObs = null; }
     if (this._onVis) { document.removeEventListener('visibilitychange', this._onVis); this._onVis = null; }
     this.session++;                               // 作废所有延时回调
@@ -1777,4 +1826,4 @@ const BattleUI = {
 window.BattleUI = BattleUI;
 export default BattleUI;
 /* 自动化测试 / 排错用 */
-export const _internals = { UNITS, TOWERS, HAND, LANE_Z, MATCH_SEC, ELIXIR_SEC, AI_CFG, SIGHT };
+export const _internals = { UNITS, TOWERS, HAND, LANE_Z, MATCH_SEC, ELIXIR_SEC, AI_CFG, AI_PRESETS, SIGHT };
