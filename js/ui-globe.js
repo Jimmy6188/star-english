@@ -16,6 +16,14 @@ const GlobeUI = {
     { name: '印度洋', lon: 78, lat: -22 }, { name: '北冰洋', lon: 0, lat: 82 },
   ],
   CONTINENTS: ['亚洲', '欧洲', '非洲', '北美洲', '南美洲', '大洋洲', '南极洲'],
+  /* 大洲的标注点与底色（2026-12-13）：答题时整洲只上色不写名字，答对后才亮洲名；
+   * 底色避开金色（高亮用）和红色（答案国用），七个洲互相好认 */
+  CONT_PTS: { '亚洲': [90, 47], '欧洲': [20, 52], '非洲': [20, 6], '北美洲': [-105, 52], '南美洲': [-60, -18], '大洋洲': [134, -25], '南极洲': [0, -80] },
+  CONT_FILL: {
+    '亚洲': 'rgba(127,200,255,0.60)', '欧洲': 'rgba(201,160,255,0.60)', '非洲': 'rgba(255,157,118,0.60)',
+    '北美洲': 'rgba(126,232,178,0.55)', '南美洲': 'rgba(255,179,209,0.60)', '大洋洲': 'rgba(160,228,106,0.55)',
+    '南极洲': 'rgba(232,238,247,0.75)',
+  },
   ROUND_N: 8,
 
   MODES: [
@@ -61,9 +69,9 @@ const GlobeUI = {
         h('div', { class: 'math-info' },
           h('div', { style: 'font-weight:800' }, '认一认 · 零基础学堂'),
           h('div', { class: 'tiny' }, '名字全标在图上，点哪读哪 · 不计分不计时')),
-        h('div', { style: 'display:flex;gap:6px' },
-          h('button', { class: 'btn small', onclick: e => { e.stopPropagation(); Sound.tap(); this.startExplore('world'); } }, '🌍 世界'),
-          h('button', { class: 'btn small', onclick: e => { e.stopPropagation(); Sound.tap(); this.startExplore('china'); } }, '🗺️ 中国')))));
+        h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end' },
+          [['cont', '🧭 大洲大洋'], ['world', '🌍 世界'], ['china', '🗺️ 中国']].map(([k, label]) =>
+            h('button', { class: 'btn small', onclick: e => { e.stopPropagation(); Sound.tap(); this.startExplore(k); } }, label))))));
     root.appendChild(h('button', { class: 'btn', style: 'margin-top:12px', onclick: () => { Sound.tap(); showScreen('home'); } }, '🏠 回首页'));
     if ((Store.state.geo.plays || 0) === 0) this.howTo();
   },
@@ -77,7 +85,8 @@ const GlobeUI = {
         h('div', {}, '2️⃣ 「这是哪」：地球仪高亮一块地方，选出它的名字'),
         h('div', {}, '3️⃣ 手指拖动转动地球仪；＋/－ 按钮或双指捏合可以放大，小国家也能点'),
         h('div', {}, '4️⃣ 答错的题本轮稍后再来一次；首次答对就点亮它'),
-        h('div', { class: 'tiny', style: 'margin-top:6px' }, '点错的地方会告诉你它叫什么——点错也能学到东西！'))),
+        h('div', { class: 'tiny', style: 'margin-top:6px' }, '点错的地方会告诉你它叫什么——点错也能学到东西！'),
+        h('div', { class: 'tiny', style: 'margin-top:4px' }, '🧭 大洲大洋里，同一种颜色就是同一个大洲；先去「认一认」看一遍再来考'))),
       actions: [{ label: '出发！', cls: 'btn-main big', onClick: close => { Sound.tap(); close(); } }],
     });
   },
@@ -220,7 +229,10 @@ const GlobeUI = {
     const root = $('#quest-root');
     root.innerHTML = '';
     const exitBtn = h('button', { class: 'btn small', onclick: () => { Sound.tap(); this.explore = null; this.start(); } }, '✖️');
-    const switchBtn = h('button', { class: 'btn small', onclick: () => { Sound.tap(); this.startExplore(kind === 'china' ? 'world' : 'china'); } }, kind === 'china' ? '🌍 去世界' : '🗺️ 去中国');
+    /* 另外两个学堂各留一个切换按钮 */
+    const EXPLORE_NAMES = { cont: '🧭 大洲大洋', world: '🌍 世界', china: '🗺️ 中国' };
+    const switchBtns = Object.keys(EXPLORE_NAMES).filter(k => k !== kind).map(k =>
+      h('button', { class: 'btn small', onclick: () => { Sound.tap(); this.startExplore(k); } }, EXPLORE_NAMES[k]));
     this.qText = h('div', { class: 'td-cards-zone', style: 'min-height:64px' });
     this.qText.appendChild(h('div', { class: 'td-q' },
       h('div', { style: 'font-weight:800;font-size:18px' }, '📖 认一认'),
@@ -233,13 +245,13 @@ const GlobeUI = {
         h('button', { class: 'td-zbtn', onclick: () => { this.zoomAt(1 / 1.4); this.draw(); } }, '－')));
     root.appendChild(h('div', { class: 'td-wrap' },
       h('div', { class: 'td-hud' },
-        h('div', { class: 'tiny', style: 'font-weight:700' }, '📖 认一认 · ' + (kind === 'china' ? '中国省份' : '世界国家')),
-        h('div', { style: 'display:flex;gap:6px' }, switchBtn, exitBtn)),
+        h('div', { class: 'tiny', style: 'font-weight:700' }, '📖 认一认 · ' + ({ cont: '大洲大洋', world: '世界国家', china: '中国省份' })[kind]),
+        h('div', { style: 'display:flex;gap:6px' }, switchBtns, exitBtn)),
       cvWrap, this.qText
     ));
     this.view = kind === 'china'
       ? { type: 'china', zoom: 1, panx: 0, pany: 0 }
-      : { type: 'globe', lon0: 105, lat0: 25, zoom: 1 };
+      : { type: 'globe', lon0: kind === 'cont' ? 60 : 105, lat0: 25, zoom: 1 }; /* 大洲大洋先看欧亚非 */
     this.resize();
     if (this._onResize) window.removeEventListener('resize', this._onResize);
     this._onResize = () => { this.resize(); this.draw(); };
@@ -249,7 +261,7 @@ const GlobeUI = {
   },
 
   exploreTap(x, y) {
-    let hit = null;
+    let hit = null, hitCountry = null;
     if (this.explore.kind === 'china') {
       const ll = this.chinaInverse(x, y);
       if (ll) {
@@ -259,8 +271,14 @@ const GlobeUI = {
     } else {
       const ll = this.globeInverse(x, y);
       if (ll) {
-        const f = GEO_WORLD.feats.find(f => this.ptInFeats(ll.lon, ll.lat, f[4]));
-        if (f) hit = f[0];
+        const f = GEO_WORLD.feats.find(c => this.ptInFeats(ll.lon, ll.lat, c[4]));
+        /* 大洲大洋学堂：点到哪个国家就报它属于哪个洲，并把整个洲高亮 */
+        if (f && this.explore.kind === 'cont') {
+          hit = this.contOf(f, ll.lon);
+          if (!hit) return;
+          this.hlCont = hit;
+          hitCountry = f[0];
+        } else if (f) hit = f[0];
       }
     }
     if (!hit) return;
@@ -269,7 +287,9 @@ const GlobeUI = {
     this.qText.innerHTML = '';
     const sub = this.explore.kind === 'china'
       ? '中国 · 省级行政区'
-      : '大洲：' + ((GEO_WORLD.feats.find(f => f[0] === hit) || ['', ''])[1] || '—');
+      : this.explore.kind === 'cont'
+        ? (hitCountry === '俄罗斯' ? '俄罗斯横跨亚欧两洲：乌拉尔山一线以东是亚洲，以西是欧洲' : `刚才点的是【${hitCountry}】`)
+        : '大洲：' + ((GEO_WORLD.feats.find(f => f[0] === hit) || ['', ''])[1] || '—');
     this.qText.appendChild(h('div', { class: 'td-q' },
       h('div', { style: 'font-weight:800;font-size:20px' }, hit),
       h('div', { class: 'tiny' }, sub)));
@@ -369,8 +389,11 @@ const GlobeUI = {
       if (q.kind === 'ocean') {
         const o = this.OCEANS.find(x => x.name === q.name);
         this.oceanPt = o;
+        this.flyTo(q); /* 📍 常落在地球背面或贴边：转过去，孩子才看得见"亮起的地方" */
       } else if (q.kind === 'cont') {
         this.hlCont = q.name;
+        const pt = this.CONT_PTS[q.name];
+        if (!pt || !this.onStage(pt[0], pt[1])) this.flyTo(q); /* 高亮的洲被转在背面时拉到正面（不写洲名，不泄题） */
       } else {
         const f = this.featOf(q.kind, q.name);
         this.hl = f; /* B 型只高亮，不自动飞过去（会剧透） */
@@ -409,17 +432,27 @@ const GlobeUI = {
   },
 
   flyTo(q) {
-    /* 答错两次后的"拉一把"由 miss 标记触发；这里是 B 型高亮时的 gentle 对准 */
+    /* 答错两次后的"拉一把"由 miss 标记触发；💡提示和大洋/大洲的 B 型题也走这里。
+     * 国家用要素标注点；大洲、大洋没有要素，用 CONT_PTS / OCEANS 的坐标，大洲同时整洲高亮 */
+    let lon, lat;
     const f = this.featOf(q.kind, q.name);
-    if (!f) return;
-    this._fly = { lon: f[2], lat: f[3], t: 0.6 };
+    const o = q.kind === 'ocean' ? this.OCEANS.find(x => x.name === q.name) : null;
+    const c = q.kind === 'cont' ? this.CONT_PTS[q.name] : null;
+    if (f) { lon = f[2]; lat = f[3]; }
+    else if (o) { lon = o.lon; lat = o.lat; }
+    else if (c) { lon = c[0]; lat = c[1]; }
+    else return;
+    if (q.kind === 'cont') this.hlCont = q.name;
+    this._fly = { lon, lat, t: 0.6 };
     this.flyStep();
   },
   flyStep() {
     if (!this._fly) return;
     const f = this._fly;
-    const k = 1 - f.t / 0.6;
-    this.view.lon0 += (f.lon - this.view.lon0) * 0.18;
+    /* 经度走近的那一侧（太平洋在 -150°：从东半球往东转过去，不绕远路） */
+    let d = (f.lon - this.view.lon0) % 360;
+    if (d > 180) d -= 360; else if (d < -180) d += 360;
+    this.view.lon0 += d * 0.18;
     this.view.lat0 += (f.lat - this.view.lat0) * 0.18;
     f.t -= 0.05;
     this.draw();
@@ -440,8 +473,9 @@ const GlobeUI = {
     } else {
       const ll = this.globeInverse(x, y);
       if (!ll) return;
-      const hit = GEO_WORLD.feats.find(f => this.ptInFeats(ll.lon, ll.lat, f[4]));
-      this.judge(hit ? hit[0] : null);
+      const hit = GEO_WORLD.feats.find(c => this.ptInFeats(ll.lon, ll.lat, c[4]));
+      /* 大洲题按"点到的国家属于哪个洲"判——拿国家名去比大洲名永远对不上（2026-12-13 修） */
+      this.judge(hit ? (q.kind === 'cont' ? this.contOf(hit, ll.lon) : hit[0]) : null);
     }
   },
   judge(hitName) {
@@ -456,8 +490,8 @@ const GlobeUI = {
       this.celebrate(q.name);
     } else {
       if (!q.missed) { q.missed = true; R.wrongRe.push(q); }
-      if (hitName) toast(`那是【${hitName}】。再找找【${q.name}】吧！`);
-      else toast('再找找，往地球上点一点它～');
+      if (hitName) toast(q.kind === 'cont' ? `这里属于【${hitName}】。再找找【${q.name}】吧！` : `那是【${hitName}】。再找找【${q.name}】吧！`);
+      else toast(q.kind === 'cont' ? `这里是海面～${q.name}在陆地上，再找找吧！` : '再找找，往地球上点一点它～');
       if (q.missCount === undefined) q.missCount = 0;
       q.missCount++;
       if (q.missCount >= 2 && this.view.type === 'globe') this.flyTo(q); /* 拉一把：轻转过去 */
@@ -598,22 +632,27 @@ const GlobeUI = {
     const fillName = (Rq && (this.revealShown || (Rq.type === 'B' && Rq.kind === 'world'))) ? Rq.name : null;
     const labelName = (Rq && this.revealShown) ? Rq.name : (this.explore && this.hl ? this.hl[0] : null);
     const hlContFill = 'rgba(255,209,102,0.95)';
+    /* 大洲大洋（测验或认一认）：整洲上同一种底色，孩子才看得出"点到哪算这个洲"。
+     * 画的是 contPieces()：俄罗斯按东经 60° 切成欧亚两块，其他国家原样 */
+    const contMode = !!((this.R && this.R.mode === 'cont') || (this.explore && this.explore.kind === 'cont'));
+    const items = contMode ? this.contPieces() : GEO_WORLD.feats;
     const pass = (onlyHl) => {
-      GEO_WORLD.feats.forEach(f => {
+      items.forEach(f => {
         const name = f[0], cont = f[1], polys = f[4];
         const isAnswer = !!(fillName === name || (this.hl && this.hl[0] === name));
         const isContHl = !!(this.hlCont && cont === this.hlCont);
         if (onlyHl !== (isAnswer || isContHl)) return; /* 两遍各画各的 */
-        let fill = 'rgba(126,166,114,0.55)';
+        let fill = contMode ? (this.CONT_FILL[cont] || 'rgba(126,166,114,0.55)') : 'rgba(126,166,114,0.55)';
         if (isContHl) fill = hlContFill;
         else if (isAnswer) fill = 'rgba(255,107,107,0.95)';
-        else if (lit[name] && quizSet.has(name)) fill = 'rgba(255,209,102,0.4)';
+        else if (!contMode && lit[name] && quizSet.has(name)) fill = 'rgba(255,209,102,0.4)';
         ctx.fillStyle = fill;
         this.traceFeats(ctx, polys, proj, cx, cy, R);
         ctx.fill();
-        /* 国界描边（v48b 反馈）：白细线分开相邻国家；答案国加亮加粗 */
-        ctx.strokeStyle = isAnswer && !isContHl ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.26)';
-        ctx.lineWidth = isAnswer && !isContHl ? 1.6 : 1;
+        /* 国界描边（v48b 反馈）：白细线分开相邻国家；答案国、高亮的大洲加亮加粗 */
+        const hot = isAnswer || isContHl;
+        ctx.strokeStyle = hot ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.26)';
+        ctx.lineWidth = hot ? 1.6 : 1;
         ctx.stroke();
       });
     };
@@ -648,6 +687,18 @@ const GlobeUI = {
         }
       }
     }
+    /* 洲名：大洲大洋测验里答对后才亮出这一洲的名字；大洲大洋学堂里七个洲名全标 */
+    const contLabels = this.explore && this.explore.kind === 'cont' ? Object.keys(this.CONT_PTS)
+      : (labelName && this.CONT_PTS[labelName]) ? [labelName] : [];
+    contLabels.forEach(n => {
+      const p = proj(this.CONT_PTS[n][0], this.CONT_PTS[n][1]);
+      if (!p) return;
+      ctx.font = '700 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(8,16,40,0.85)';
+      ctx.strokeText(n, p[0], p[1]);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(n, p[0], p[1]);
+    });
     /* 认一认模式：出题国家全部标注（零基础认知，v48b） */
     if (this.explore && this.explore.kind === 'world') {
       ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -690,7 +741,57 @@ const GlobeUI = {
     const z = Math.sqrt(1 - rho * rho);
     const phi = Math.asin(Math.cos(phi0) * yp + Math.sin(phi0) * z);
     const lam = Math.atan2(xp, z * Math.cos(phi0) - yp * Math.sin(phi0)) + lam0;
-    return { lon: lam * 180 / Math.PI, lat: phi * 180 / Math.PI };
+    /* 经度归一化到 -180~180（2026-12-13 修）：拖动时 lon0 会一路累加，地球转过一圈多就超出 ±180；
+     * 不归一化的话点选换算出的经度落在地图数据范围之外，怎么点都判成"没点中" */
+    const lon = ((lam * 180 / Math.PI % 360) + 540) % 360 - 180;
+    return { lon, lat: phi * 180 / Math.PI };
+  },
+
+  /* 点到的国家属于哪个洲。俄罗斯横跨亚欧：以东经 60°（乌拉尔山一线）为界，以东算亚洲；不在七大洲里的小岛返回 null */
+  contOf(f, lon) {
+    if (f[0] === '俄罗斯') return (lon >= 60 || lon < 0) ? '亚洲' : '欧洲';
+    return this.CONTINENTS.includes(f[1]) ? f[1] : null;
+  },
+  /* 目标点是否在地球正面靠里的位置（贴边或转到背面都算看不见） */
+  onStage(lon, lat) {
+    const rad = Math.PI / 180;
+    const c = Math.sin(this.view.lat0 * rad) * Math.sin(lat * rad)
+      + Math.cos(this.view.lat0 * rad) * Math.cos(lat * rad) * Math.cos((lon - this.view.lon0) * rad);
+    return c > 0.25;
+  },
+  /* 画大洲用的碎块：形状和 GEO_WORLD.feats 一致，drawGlobe 里可以按同一套代码画。
+   * 俄罗斯横跨亚欧，按东经 60° 切成东西两块分属两洲，和 contOf 的判定一致 */
+  contPieces() {
+    if (!this._pieces) {
+      this._pieces = [];
+      GEO_WORLD.feats.forEach(f => {
+        if (f[0] !== '俄罗斯') { this._pieces.push(f); return; }
+        [['欧洲', false], ['亚洲', true]].forEach(([cont, east]) => {
+          const polys = this.clipLon(f[4], 60, east);
+          if (polys.length) this._pieces.push(['俄罗斯', cont, f[2], f[3], polys]);
+        });
+      });
+    }
+    return this._pieces;
+  },
+  /* 把多边形按经度 cut 切开，留下东侧（east=true）或西侧。俄罗斯的楚科奇在 180° 线以东（经度记成负数），算东侧 */
+  clipLon(polys, cut, east) {
+    const inside = p => east ? (p[0] >= cut || p[0] < 0) : (p[0] <= cut && p[0] >= 0);
+    const out = [];
+    polys.forEach(poly => {
+      const rings = poly.map(ring => {
+        const res = [];
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i], b = ring[(i + 1) % ring.length];
+          const ia = inside(a), ib = inside(b);
+          if (ia) res.push(a);
+          if (ia !== ib) res.push([cut, +(a[1] + (b[1] - a[1]) * (cut - a[0]) / (b[0] - a[0])).toFixed(1)]);
+        }
+        return res;
+      });
+      if (rings[0].length >= 3) out.push(rings); /* 外环整个落在另一侧 = 这块不在这半边 */
+    });
+    return out;
   },
 
   /* 中国平面图（等经纬简单投影，bbox 73~135E / 17~54N；v48a 加缩放平移） */

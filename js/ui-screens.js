@@ -1124,14 +1124,17 @@ function renderSubjects() {
       `${(s.battle.plays || 0) ? '✅ ' : ''}答对才能出兵 · 赢 ${s.battle.wins || 0} 局`,
       () => openBattle(), 'var(--orange, #ff9f43)'));
   }
-  /* 信标远征（3D 塔防 · 微缩地台风格）：模块点开才加载 */
+  /* 信标远征（3D 塔防 · 微缩地台风格）：模块点开才加载。五片大陆各 3 关，瓦片上写一共守住了几关 */
   if (s.cinder) {
     const sub = s.cinder.subj || {};
-    const en = sub.en || { plays: s.cinder.plays || 0, best: s.cinder.best || 0 };
-    const cn = sub.cn || { plays: 0, best: 0 };
-    const played = (en.plays || 0) + (cn.plays || 0);
+    const lands = [sub.en || { wins: s.cinder.wins || 0 }, sub.cn, sub.math, sub.sci, sub.mix].filter(Boolean);
+    const played = Object.keys(sub).reduce((n, k) => n + ((sub[k] || {}).plays || 0), 0)
+      + (Object.keys(sub).length ? 0 : s.cinder.plays || 0);       /* 还没进过任何大陆的老档：次数记在总账上 */
+    /* 五片各写"守住了几关"放不下（首页瓦片只有约 230px 宽，会折成两行），改成写总数：
+       每片的进度进模块里看。老档没有 cleared 字段的，以前"守住了"就算守住了第 1 关 */
+    const cleared = lands.reduce((n, x) => n + (x.cleared !== undefined ? x.cleared : (x.wins > 0 ? 1 : 0)), 0);
     tiles.push(subjectTile('🔥', '信标远征',
-      `${played ? '✅ ' : ''}英语第 ${en.best || 0} 波 · 语文第 ${cn.best || 0} 波`,
+      `${played ? '✅ ' : ''}五片大陆 · 已守 ${cleared}/15 关${cleared >= 15 ? ' 🏆' : ''}`,
       () => openCinder(), 'var(--cyan, #6ad0ff)'));
   }
   slot.innerHTML = '';

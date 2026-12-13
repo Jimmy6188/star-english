@@ -1316,6 +1316,25 @@ const Store = (() => {
     return got;
   }
 
+  /* ---------- 游戏模块每日次数（2026-12-13）：防沉迷 ----------
+   * 上限在 data.js 的 GAME_DAILY。开局即计 1 次（中途退出/认输也算），按当天日期存，
+   * 随 today 一起在零点清零（ensureToday）。到数返回 false 且不计数。 */
+  function gameStart(id) {
+    ensureToday();
+    if (!state.today.game) state.today.game = {};
+    const n = state.today.game[id] || 0;
+    if (n >= (typeof GAME_DAILY !== 'undefined' ? (GAME_DAILY[id] || 0) : 0)) return false;
+    state.today.game[id] = n + 1;
+    save();
+    return true;
+  }
+  /* 这个模块今天还剩几次 */
+  function gameLeft(id) {
+    ensureToday();
+    const max = typeof GAME_DAILY !== 'undefined' ? (GAME_DAILY[id] || 0) : 0;
+    return Math.max(0, max - ((state.today.game && state.today.game[id]) || 0));
+  }
+
   /* ---------- 锦囊道具（v48）：金币购买，Boss战/竞技场/塔防/地球仪中移除错误项 ---------- */
   function buyHint() {
     if ((state.items.hints || 0) >= ITEM_HINT_MAX) return 'full';
@@ -1403,7 +1422,7 @@ const Store = (() => {
     arenaFinish,
     finishTdLevel, addTdWrong, clearTdWrong, finishGeoRound, buyHint, useHint,
     finishCubesLevel, finishCubesRound, cubesWrongModes,
-    finishBattle,
+    finishBattle, gameStart, gameLeft,
     nextJuniorCard, markJuniorSeen,
     addCustomWords, removeCustomWord,
     exportJSON, importJSON, resetProgress, factoryReset,

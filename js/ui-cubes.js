@@ -785,10 +785,11 @@ const CubesUI = {
           h('div', { style: 'font-weight:800' }, '立体建造舱'),
           h('div', { class: 'tiny' }, '转一转、搭一搭、数一数 · 练空间想象力')),
         h('button', { class: 'btn small', onclick: () => this.howTo() }, '❓玩法')),
-      h('div', { class: 'tiny td-eco-tip' }, `已完成 ${c.plays || 0} 关 · 首次答对 ${c.firstTry || 0} 关 · 一局 ${ROUND_N} 关`)));
+      h('div', { class: 'tiny td-eco-tip' }, `已完成 ${c.plays || 0} 关 · 首次答对 ${c.firstTry || 0} 关 · 一局 ${ROUND_N} 关 · ${dailyText('cubes')}`)));
+    const dim = Store.gameLeft('cubes') <= 0 ? ';opacity:.5' : ''; /* 每日次数用完：难度卡变淡，点了会弹"明天再来" */
     DIFFS.forEach(d => {
       const best = (c.best || {})[d.id] || 0;
-      root.appendChild(h('button', { class: 'card subj cb-mode-card', style: '--sub:var(--accent)', onclick: () => { Sound.tap(); this.startRound(d.id); } },
+      root.appendChild(h('button', { class: 'card subj cb-mode-card', style: '--sub:var(--accent)' + dim, onclick: () => { Sound.tap(); this.startRound(d.id); } },
         h('div', { class: 'math-head' },
           h('span', { class: 'math-emoji' }, d.emoji),
           h('div', { class: 'math-info' },
@@ -818,11 +819,13 @@ const CubesUI = {
 
   /* ---------- 一局 ---------- */
   startRound(diffId) {
+    if (Store.gameLeft('cubes') <= 0) return dailyFull('cubes', () => this.start()); /* 每日次数到数：不开局 */
     this.teardown();
     this.session++;
     const sess = this.session;
     const E = this.newEngine();
     if (!E) return;
+    Store.gameStart('cubes'); /* 3D 画面开得起来才计一次 */
     this.E = E;
     const queue = this.planModes();
     this.R = { diff: diffId, queue, i: 0, coins: 0, results: [], levels: [], seed: (Date.now() % 100000) + Math.floor(Math.random() * 1000) * 7, sess };

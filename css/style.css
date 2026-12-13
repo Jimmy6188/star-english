@@ -1921,6 +1921,8 @@ body.cd-playing #screen-quest { height: 100vh; height: 100dvh; }
 
 .cd-qcard {
   padding: 14px 16px; border-radius: 16px;
+  /* 群英台地的题卡最高（四个长选项 + 两段讲解）：矮屏上放不下时卡内滚动，不让题干被顶出屏幕 */
+  max-height: calc(100vh - 44px); max-height: calc(100dvh - 44px); overflow-y: auto;
   background: linear-gradient(180deg, rgba(22,34,54,.96), rgba(10,16,28,.97));
   border: 1.5px solid rgba(140,190,240,.45);
   box-shadow: 0 14px 40px rgba(0,0,0,.6), inset 0 0 30px rgba(90,160,240,.10);
@@ -1945,6 +1947,8 @@ body.cd-playing #screen-quest { height: 100vh; height: 100dvh; }
 }
 .cd-qopts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cd-qopts.one-col { grid-template-columns: 1fr; }
+/* 判断题只有"对 / 错"两个选项：做成大按钮 */
+.cd-qopts.judge .cd-qopt { font-size: var(--fs-20); padding: 20px 10px; }
 .cd-qopt {
   padding: 13px 10px; border-radius: 12px; cursor: pointer; font-family: inherit;
   background: rgba(38,56,86,.96); color: #eaf2ff;
@@ -1955,6 +1959,12 @@ body.cd-playing #screen-quest { height: 100vh; height: 100dvh; }
 .cd-qopt:active { transform: translateY(2px); }
 .cd-qopt.right { background: rgba(46,150,96,.96); border-color: #7de0a8; }
 .cd-qopt.wrong { background: rgba(170,58,78,.96); border-color: #ff9bb0; }
+/* 数学题答错后写在卡上的分步讲解 */
+.cd-qtip {
+  margin-top: 10px; padding: 8px 12px; border-radius: var(--radius-s);
+  background: rgba(255,209,102,.10); border: 1px solid rgba(255,209,102,.35);
+  font-size: var(--fs-14); line-height: 1.75; color: #ffe3a8; text-align: left;
+}
 .cd-qskip { margin-top: 10px; text-align: right; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .cd-qskip span { font-size: var(--fs-12); color: #8fa8c8; }
 .cd-qskip .btn { color: #cfe4ff !important; border-color: rgba(140,180,225,.5); background: rgba(40,58,88,.9); }

@@ -263,15 +263,17 @@ const MathDrill = {
   pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; },
   r(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); },
 
-  gen() {
-    const r = this.r.bind(this), type = this.pick(['mul', 'div', 'app-price', 'app-qty', 'app-speed', 'app-times', 'unit', 'peri', 'area', 'app2']);
+  /* types：限定题型（信标远征·数字峡谷按波次分段出题时用）；不传就是练习场的全混合。
+     v52：每道题多带 wrong = 这个题型最常见的错算结果，塔防题卡拿来当干扰项（原有模块不读它） */
+  gen(types) {
+    const r = this.r.bind(this), type = this.pick(types || ['mul', 'div', 'app-price', 'app-qty', 'app-speed', 'app-times', 'unit', 'peri', 'area', 'app2']);
     if (type === 'mul') {
       const a = r(102, 989), b = r(11, 29);
-      return { kind: 'calc', text: `用竖式算：${a} × ${b}`, ans: a * b, tip: `${a} × ${b} = ${a * b}`, kp: 'cnm_p102' };
+      return { kind: 'calc', text: `用竖式算：${a} × ${b}`, ans: a * b, wrong: [a * (b + 1), a * (b - 1), a * b - a * 9 * Math.floor(b / 10)], tip: `${a} × ${b} = ${a * b}`, kp: 'cnm_p102' };
     }
     if (type === 'div') {
       const b = r(12, 49), c = r(11, 89);
-      return { kind: 'calc', text: `用竖式算：${b * c} ÷ ${b}`, ans: c, tip: `${b * c} ÷ ${b} = ${c}`, kp: 'cnm_p106' };
+      return { kind: 'calc', text: `用竖式算：${b * c} ÷ ${b}`, ans: c, wrong: [c + 1, c - 1, c + 10], tip: `${b * c} ÷ ${b} = ${c}`, kp: 'cnm_p106' };
     }
     /* v40：两步应用题也混进普通练习场（1/10 概率） */
     if (type === 'app2') return this.genApp2();
@@ -283,43 +285,43 @@ const MathDrill = {
       const [big, small, k, kp] = this.pick(pairs);
       const n = k >= 1000 ? r(2, 9) : r(2, 40);
       if (Math.random() < 0.5) {
-        return { kind: 'calc', text: `单位换算：${n} ${big} = ＿ ${small}`, ans: n * k, tip: `1 ${big} = ${k} ${small}，${n} × ${k} = ${n * k}（${small}）`, kp };
+        return { kind: 'calc', text: `单位换算：${n} ${big} = ＿ ${small}`, ans: n * k, wrong: [n, n * k * 10, n * k / 10], tip: `1 ${big} = ${k} ${small}，${n} × ${k} = ${n * k}（${small}）`, kp };
       }
-      return { kind: 'calc', text: `单位换算：${n * k} ${small} = ＿ ${big}`, ans: n, tip: `${k} ${small} = 1 ${big}，${n * k} ÷ ${k} = ${n}（${big}）`, kp };
+      return { kind: 'calc', text: `单位换算：${n * k} ${small} = ＿ ${big}`, ans: n, wrong: [n * k, n * 10, n / 10], tip: `${k} ${small} = 1 ${big}，${n * k} ÷ ${k} = ${n}（${big}）`, kp };
     }
     /* v36：图形周长（长方形/正方形） */
     if (type === 'peri') {
       if (Math.random() < 0.5) {
         const a = r(4, 25), b = r(3, 20);
-        return { kind: 'app', text: `一个长方形长 ${a} 厘米、宽 ${b} 厘米，周长是多少厘米？`, ans: 2 * (a + b), tip: `长方形周长 =（长＋宽）× 2 =（${a}＋${b}）× 2 = ${2 * (a + b)}（厘米）`, kp: 'cnm_p078' };
+        return { kind: 'app', text: `一个长方形长 ${a} 厘米、宽 ${b} 厘米，周长是多少厘米？`, ans: 2 * (a + b), wrong: [a + b, a * b], tip: `长方形周长 =（长＋宽）× 2 =（${a}＋${b}）× 2 = ${2 * (a + b)}（厘米）`, kp: 'cnm_p078' };
       }
       const s2 = r(3, 15);
-      return { kind: 'app', text: `一个正方形的边长是 ${s2} 米，周长是多少米？`, ans: 4 * s2, tip: `正方形周长 = 边长 × 4 = ${s2} × 4 = ${4 * s2}（米）`, kp: 'cnm_p078' };
+      return { kind: 'app', text: `一个正方形的边长是 ${s2} 米，周长是多少米？`, ans: 4 * s2, wrong: [s2 * s2, s2 * 2], tip: `正方形周长 = 边长 × 4 = ${s2} × 4 = ${4 * s2}（米）`, kp: 'cnm_p078' };
     }
     /* v36：图形面积（长方形/正方形） */
     if (type === 'area') {
       if (Math.random() < 0.5) {
         const a = r(4, 15), b = r(3, 12);
-        return { kind: 'app', text: `一块长方形菜地长 ${a} 米、宽 ${b} 米，面积是多少平方米？`, ans: a * b, tip: `长方形面积 = 长 × 宽 = ${a} × ${b} = ${a * b}（平方米）`, kp: 'cnm_p089' };
+        return { kind: 'app', text: `一块长方形菜地长 ${a} 米、宽 ${b} 米，面积是多少平方米？`, ans: a * b, wrong: [2 * (a + b), a + b], tip: `长方形面积 = 长 × 宽 = ${a} × ${b} = ${a * b}（平方米）`, kp: 'cnm_p089' };
       }
       const s3 = r(3, 12);
-      return { kind: 'app', text: `一个正方形手帕边长 ${s3} 分米，面积是多少平方分米？`, ans: s3 * s3, tip: `正方形面积 = 边长 × 边长 = ${s3} × ${s3} = ${s3 * s3}（平方分米）`, kp: 'cnm_p089' };
+      return { kind: 'app', text: `一个正方形手帕边长 ${s3} 分米，面积是多少平方分米？`, ans: s3 * s3, wrong: [4 * s3, 2 * s3], tip: `正方形面积 = 边长 × 边长 = ${s3} × ${s3} = ${s3 * s3}（平方分米）`, kp: 'cnm_p089' };
     }
     const name = this.pick(this.names);
     if (type === 'app-price') {
       const n = r(3, 12), p = r(3, 15), g = this.pick(this.goods);
-      return { kind: 'app', text: `${name}买了 ${n} ${g.unit}${g.g}，${g.per} ${p} 元，一共要付多少元？`, ans: n * p, tip: `${n} × ${p} = ${n * p}（元）`, kp: 'cnm_p111' };
+      return { kind: 'app', text: `${name}买了 ${n} ${g.unit}${g.g}，${g.per} ${p} 元，一共要付多少元？`, ans: n * p, wrong: [n + p, n * (p + 1)], tip: `${n} × ${p} = ${n * p}（元）`, kp: 'cnm_p111' };
     }
     if (type === 'app-qty') {
       const p = r(4, 15), c = r(3, 12), g = this.pick(this.goods);
-      return { kind: 'app', text: `${name}有 ${p * c} 元，${g.g}${g.per} ${p} 元，最多能买多少 ${g.unit}？`, ans: c, tip: `${p * c} ÷ ${p} = ${c}（${g.unit}）`, kp: 'cnm_p111' };
+      return { kind: 'app', text: `${name}有 ${p * c} 元，${g.g}${g.per} ${p} 元，最多能买多少 ${g.unit}？`, ans: c, wrong: [p * c, c + 1], tip: `${p * c} ÷ ${p} = ${c}（${g.unit}）`, kp: 'cnm_p111' };
     }
     if (type === 'app-speed') {
       const v = r(6, 40) * 5, t = r(4, 12);
-      return { kind: 'app', text: `${name}骑自行车每分钟行 ${v} 米，照这样的速度，${t} 分钟能行多少米？`, ans: v * t, tip: `${v} × ${t} = ${v * t}（米）`, kp: 'cnm_p111' };
+      return { kind: 'app', text: `${name}骑自行车每分钟行 ${v} 米，照这样的速度，${t} 分钟能行多少米？`, ans: v * t, wrong: [v + t, v * (t + 1)], tip: `${v} × ${t} = ${v * t}（米）`, kp: 'cnm_p111' };
     }
     const a = r(12, 60), k = r(2, 5);
-    return { kind: 'app', text: `果园里有 ${a} 棵苹果树，梨树的棵数是苹果树的 ${k} 倍，梨树有多少棵？`, ans: a * k, tip: `${a} × ${k} = ${a * k}（棵）`, kp: 'cnm_p073' };
+    return { kind: 'app', text: `果园里有 ${a} 棵苹果树，梨树的棵数是苹果树的 ${k} 倍，梨树有多少棵？`, ans: a * k, wrong: [a + k, a * (k + 1)], tip: `${a} × ${k} = ${a * k}（棵）`, kp: 'cnm_p073' };
   },
 
   /* v40 两步应用题出题器（应用题专项 + BOSS 拔高共用）：
@@ -334,39 +336,40 @@ const MathDrill = {
     const type = this.pick(['guiyi', 'rent', 'liancheng', 'return', 'change', 'beibi']);
     if (type === 'guiyi') { /* 归一问题：先除后乘 */
       const per = r(3, 9), n1 = r(3, 6), n2 = r(4, 9);
-      return { kind: 'app', text: `${n1} ${g.unit}${g.g}一共 ${per * n1} 元，照这样算，${g.per} ${per} 元，买 ${n2} ${g.unit}要多少元？`,
-        ans: per * n2, tip: `先算${g.per}多少元：${per * n1} ÷ ${n1} = ${per}（元）；再算 ${per} × ${n2} = ${per * n2}（元）` };
+      /* v52：题干不再直接写出单价——原来写"每个 X 元"，孩子一步就能乘出来，不再是两步的归一题 */
+      return { kind: 'app', text: `${n1} ${g.unit}${g.g}一共 ${per * n1} 元，照这样算，买 ${n2} ${g.unit}要多少元？`,
+        ans: per * n2, wrong: [per, per * n1 * n2], tip: `先算${g.per}多少元：${per * n1} ÷ ${n1} = ${per}（元）；再算 ${per} × ${n2} = ${per * n2}（元）` };
     }
     if (type === 'rent') { /* 租船问题：进一法 */
       const per = r(4, 8), boats = r(6, 12), people = per * boats + r(1, per - 1);
       return { kind: 'app', text: `${people} 名同学去春游，每条船最多坐 ${per} 人，至少要租多少条船？`,
-        ans: Math.ceil(people / per), tip: `${people} ÷ ${per} = ${Math.floor(people / per)}（条）余 ${people % per}，剩下 ${people % per} 人也要坐一条船，所以要 ${Math.ceil(people / per)} 条（进一法）` };
+        ans: Math.ceil(people / per), wrong: [Math.floor(people / per), people], tip: `${people} ÷ ${per} = ${Math.floor(people / per)}（条）余 ${people % per}，剩下 ${people % per} 人也要坐一条船，所以要 ${Math.ceil(people / per)} 条（进一法）` };
     }
     if (type === 'liancheng') { /* 连乘应用 */
       const a = r(2, 5), b = r(3, 6), c = r(4, 9);
       return { kind: 'app', text: `每箱橘子有 ${b} 袋，每袋有 ${c} 个，${a} 箱橘子一共有多少个？`,
-        ans: a * b * c, tip: `先算一箱多少个：${b} × ${c} = ${b * c}（个）；再算 ${b * c} × ${a} = ${a * b * c}（个）` };
+        ans: a * b * c, wrong: [b * c, a * b], tip: `先算一箱多少个：${b} × ${c} = ${b * c}（个）；再算 ${b * c} × ${a} = ${a * b * c}（个）` };
     }
     if (type === 'return') { /* 返程速度：路程不变，t2 整除 t1 保证整数解 */
       const t1 = this.pick([4, 6, 8]), t2 = t1 === 6 ? this.pick([2, 3]) : t1 / 2;
       const v = r(6, 15) * 10;
       const dist = v * t1, v2 = dist / t2;
       return { kind: 'app', text: `一列火车去时每小时行 ${v} 千米，${t1} 小时到达。沿原路返回只用了 ${t2} 小时，返回时平均每小时行多少千米？`,
-        ans: v2, tip: `总路程不变：${v} × ${t1} = ${dist}（千米）；返回速度 = ${dist} ÷ ${t2} = ${v2}（千米/时）` };
+        ans: v2, wrong: [v, dist], tip: `总路程不变：${v} × ${t1} = ${dist}（千米）；返回速度 = ${dist} ÷ ${t2} = ${v2}（千米/时）` };
     }
     if (type === 'change') { /* 付钱找零：先乘后减 */
       const n = r(3, 6), p = r(6, 18), change = r(2, 30), pay = n * p + change;
       return { kind: 'app', text: `${name}买了 ${n} 支钢笔，每支 ${p} 元，付了 ${pay} 元，应找回多少元？`,
-        ans: change, tip: `先算一共多少元：${n} × ${p} = ${n * p}（元）；再算找回：${pay} − ${n * p} = ${change}（元）` };
+        ans: change, wrong: [n * p, pay], tip: `先算一共多少元：${n} × ${p} = ${n * p}（元）；再算找回：${pay} − ${n * p} = ${change}（元）` };
     }
     /* 倍数比多 / 比一共 */
     const a = r(12, 40), k = r(2, 5);
     if (Math.random() < 0.5) {
       return { kind: 'app', text: `果园里有 ${a} 棵苹果树，梨树的棵数是苹果树的 ${k} 倍，梨树比苹果树多多少棵？`,
-        ans: a * k - a, tip: `梨树：${a} × ${k} = ${a * k}（棵）；比苹果树多：${a * k} − ${a} = ${a * k - a}（棵）` };
+        ans: a * k - a, wrong: [a * k, a * k + a], tip: `梨树：${a} × ${k} = ${a * k}（棵）；比苹果树多：${a * k} − ${a} = ${a * k - a}（棵）` };
     }
     return { kind: 'app', text: `果园里有 ${a} 棵苹果树，梨树的棵数是苹果树的 ${k} 倍，梨树和苹果树一共有多少棵？`,
-      ans: a * k + a, tip: `梨树：${a} × ${k} = ${a * k}（棵）；一共：${a * k} + ${a} = ${a * k + a}（棵）` };
+      ans: a * k + a, wrong: [a * k, a * k - a], tip: `梨树：${a} × ${k} = ${a * k}（棵）；一共：${a * k} + ${a} = ${a * k + a}（棵）` };
   },
 
   start(mode) {

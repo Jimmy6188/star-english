@@ -27,7 +27,7 @@ const DefenseUI = {
           h('div', { style: 'font-weight:800' }, '单词保卫战'),
           h('div', { class: 'tiny' }, '外研版三起 · 新版教材同步 · 认词击退单词怪')),
         h('button', { class: 'btn small', onclick: () => { Sound.tap(); this.howTo(); } }, '❓玩法')),
-      h('div', { class: 'tiny td-eco-tip' }, `💡 锦囊×${(Store.state.items.hints || 0)} · 星舰❤×3 · 连对出 combo`)
+      h('div', { class: 'tiny td-eco-tip' }, `💡 锦囊×${(Store.state.items.hints || 0)} · 星舰❤×3 · 连对出 combo · ${dailyText('td')}`)
     ));
     /* 速度选择（v48a 反馈：默认节奏偏快，三档自选） */
     const gear = Store.state.settings.tdSpeed || 'normal';
@@ -80,6 +80,12 @@ const DefenseUI = {
     });
   },
 
+  /* 单元名缩写：Unit 1 Let's be friends! → U1 Let's be friends!；不以 Unit 开头的（三上 Welcome to school）原样返回 */
+  unitLabel(name) {
+    const m = name.match(/^Unit\s*(\d+)\s*(.*)/);
+    return m ? 'U' + m[1] + ' ' + m[2] : name;
+  },
+
   bookCard(b, expanded) {
     const units = b.units;
     const passed = units.filter(u => (Store.state.td.stars[u.id] || 0) >= 1).length;
@@ -88,14 +94,15 @@ const DefenseUI = {
     const list = h('div', { class: 'td-levels', style: expanded ? '' : 'display:none' });
     const renderLevels = () => {
       list.innerHTML = '';
+      const dim = Store.gameLeft('td') <= 0 ? 'opacity:.5' : ''; /* 每日次数用完：关卡变淡，点了会弹"明天再来" */
       units.forEach(u => {
         const st = Store.state.td.stars[u.id] || 0;
-        list.appendChild(h('button', { class: 'btn small td-lv', onclick: () => { Sound.tap(); this.play(b, u); } },
-          h('span', { class: 'td-lv-name' }, u.name.replace(/^Unit\s*\d+\s*/, 'U' + u.name.match(/^Unit\s*(\d+)/) ? u.name.match(/^Unit\s*(\d+)/)[1] + ' ' : '')),
+        list.appendChild(h('button', { class: 'btn small td-lv', style: dim, onclick: () => { Sound.tap(); this.play(b, u); } },
+          h('span', { class: 'td-lv-name' }, this.unitLabel(u.name)),
           h('span', { class: 'td-lv-stars' }, st ? '⭐'.repeat(st) : '☆☆☆')));
       });
       const mst = Store.state.td.stars[mixedId] || 0;
-      list.appendChild(h('button', { class: 'btn small td-lv td-lv-mix', onclick: () => { Sound.tap(); this.play(b, null); } },
+      list.appendChild(h('button', { class: 'btn small td-lv td-lv-mix', style: dim, onclick: () => { Sound.tap(); this.play(b, null); } },
         h('span', { class: 'td-lv-name' }, '📚 全书混合闯关'),
         h('span', { class: 'td-lv-stars' }, mst ? '⭐'.repeat(mst) : '☆☆☆')));
     };
@@ -167,6 +174,7 @@ const DefenseUI = {
 
   /* ---------- 开一关 ---------- */
   play(book, unit) {
+    if (!Store.gameStart('td')) return dailyFull('td', () => this.start(true)); /* 每日次数到数：不开局 */
     const challenge = !!Store.state.settings.tdChallenge;
     const levelId = unit ? unit.id : book.id + '-mix';
     const words = this.buildLevelWords(book, unit);

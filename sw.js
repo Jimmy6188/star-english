@@ -15,8 +15,9 @@
  * v51：信标远征（双大陆+语文）————嵌入 Cinderwatch（MIT，kevintngo/cinderwatch）作 3D 塔防本体，外加中文学习层：
  *      汉化补丁 zh-cn.js（像素字体只认 ASCII，改用系统字体画中文）+ 锁雪原 + 波间答题赚星火 + Boss 三题破盾；
  *      vendor/cinderwatch/ 存放原版 index.html 与 LICENSE（未改渲染，仅加脚本与 biomeFor 锁定）
- * v50：城堡攻防战 3D 小样——类皇室战争的实时双路攻防 + 答题出兵（答对正常出兵 / 答错出"小哭包" / 连对 3 题智慧祝福攻击翻倍 / 时间到推塔数相同比塔的剩余血量；金币 胜 6 平 3 负 1；画面全部代码现画零图片文件；电脑⚡速度按难度模拟调到孩子的 0.3 倍；新增 ui-battle） */
-const CACHE = 'star-english-v51';
+ * v50：城堡攻防战 3D 小样——类皇室战争的实时双路攻防 + 答题出兵（答对正常出兵 / 答错出"小哭包" / 连对 3 题智慧祝福攻击翻倍 / 时间到推塔数相同比塔的剩余血量；金币 胜 6 平 3 负 1；画面全部代码现画零图片文件；电脑⚡速度按难度模拟调到孩子的 0.3 倍；新增 ui-battle）
+ * v52：信标远征五片大陆全部开通——一关一局（每片 3 关×5 波，守住第 N 关才开第 N+1 关，三关全守=征服）+ 数字峡谷·数学（口算/竖式/单位换算/周长面积/应用题，答错写分步讲解）+ 星尘火山·科学（先出科学星系学过的课，判断→四选一）+ 群英台地·四科混合拔高（题型轮换、错误选项按真实错因编写、答错的题首领波再考）；科学题库 81→185 题，新题放新文件 data-science-plus（另 40 道拔高题只给群英台地）；游戏模块每日各 5 次（GAME_DAILY）；修单词保卫战三上无法展开、环球求知号大洲大洋怎么点都"没点中"（全量重预缓存，新增 data-science-plus） */
+const CACHE = 'star-english-v52';
 const ASSETS = [
   './',
   './index.html',
@@ -39,6 +40,7 @@ const ASSETS = [
   './js/data-kp.js',
   './js/ui-subject.js',
   './js/data-science.js',
+  './js/data-science-plus.js',
   './js/data-daofa.js',
   './js/data-math-kp.js',
   './js/data-junior.js',

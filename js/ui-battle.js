@@ -1033,7 +1033,7 @@ const BattleUI = {
           h('div', { style: 'font-weight:800' }, '城堡攻防战'),
           h('div', { class: 'tiny' }, '答对单词才能出兵 · 推掉对方王塔')),
         h('button', { class: 'btn small', onclick: () => this.howTo() }, '❓玩法')),
-      h('div', { class: 'tiny td-eco-tip' }, `已打 ${b.plays || 0} 局 · 赢 ${b.wins || 0} 局 · 一局 3 分钟`),
+      h('div', { class: 'tiny td-eco-tip' }, `已打 ${b.plays || 0} 局 · 赢 ${b.wins || 0} 局 · 一局 3 分钟 · ${dailyText('battle')}`),
       h('div', { class: 'tiny', style: 'font-weight:700;margin-top:10px;margin-bottom:6px' }, '🎯 题目方向'),
       h('div', { class: 'td-gear-row' }, [['en2zh', '📖 英→中'], ['zh2en', '🔥 中→英']].map(([k, label]) =>
         h('button', {
@@ -1058,7 +1058,7 @@ const BattleUI = {
         }, (on ? '✅ ' : '') + v.name);
       })),
       h('div', { class: 'tiny', style: 'margin-top:6px' }, AI_PRESETS[aiKey].desc),
-      h('button', { class: 'btn btn-main big', style: 'margin-top:12px', onclick: () => { Sound.tap(); this.play(); } }, '⚔️ 开战！'),
+      h('button', { class: 'btn btn-main big', style: 'margin-top:12px' + (Store.gameLeft('battle') <= 0 ? ';opacity:.5' : ''), onclick: () => { Sound.tap(); this.play(); } }, '⚔️ 开战！'),
       h('button', { class: 'btn', style: 'margin-top:8px', onclick: () => { Sound.tap(); showScreen('home'); } }, '🏠 回首页')));
     if (!skipHowTo && !(b.plays || 0)) this.howTo();
   },
@@ -1079,11 +1079,13 @@ const BattleUI = {
 
   /* ---------- 开一局 ---------- */
   play() {
+    if (Store.gameLeft('battle') <= 0) return dailyFull('battle', () => this.start(true)); /* 每日次数到数：不开局 */
     this.teardown();
     this.session++;
     const sess = this.session;
     const E = this.newEngine();
     if (!E) return;
+    Store.gameStart('battle'); /* 3D 画面开得起来才计一次 */
     this.E = E;
     const T = TOWERS;
     const mk = (side, kind, lane, x, z) => ({ side, kind, lane, x, z, hp: T[kind].hp, maxHp: T[kind].hp, radius: T[kind].radius, cool: 0, flash: 0, active: kind !== 'king' });

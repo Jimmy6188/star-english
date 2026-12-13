@@ -237,3 +237,24 @@ function hintBtn(optsEl) {
     onclick: (e) => { e.stopPropagation(); useHintOnce(optsEl); if (typeof Store !== 'undefined') e.target.closest('.hint-btn').textContent = '💡 锦囊×' + ((Store.state.items.hints || 0)); }
   }, '💡 锦囊×' + n);
 }
+
+/* ---------- 游戏每日次数（2026-12-13）：防沉迷 ----------
+ * 上限在 data.js 的 GAME_DAILY；开局时调 Store.gameStart(id)，返回 false 就是今天到数了。
+ * dailyText(id)：模块首页那行提示，如「🎮 今日 2/5 次」；到数后换成"明天再来"。
+ * dailyFull(id, goHome)：到数时弹窗说明，关掉后回模块首页。 */
+function dailyText(id) {
+  const max = GAME_DAILY[id] || 0;
+  const used = max - Store.gameLeft(id);
+  return used >= max ? `🎮 今天 ${max} 次已经玩完啦，明天再来` : `🎮 今日 ${used}/${max} 次`;
+}
+function dailyFull(id, goHome) {
+  if (typeof Sound !== 'undefined') Sound.tap();
+  showModal({
+    title: '🎮 今天的次数用完啦',
+    build: c => c.appendChild(h('div', { style: 'text-align:center;line-height:2' },
+      h('div', { style: 'font-size:48px;margin:6px 0' }, '😴'),
+      h('div', {}, `这个游戏今天已经玩了 ${GAME_DAILY[id] || 0} 次`),
+      h('div', { class: 'tiny', style: 'margin-top:6px' }, '去休息一下眼睛吧，明天零点以后次数会重新开始～'))),
+    actions: [{ label: '好的，明天再来', cls: 'btn-main big', onClick: close => { close(); if (goHome) goHome(); } }],
+  });
+}
