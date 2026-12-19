@@ -53,7 +53,10 @@ const Extras = {
             h('div', { class: 'wfn' }, `${k.emoji} ${k.name}`),
             active ? h('div', { class: 'wfp' }, `当前伙伴 · ${k.stages[Math.min(kStage, k.stages.length - 1)].name}`)
               : owned ? h('div', { class: 'wfp' }, `点它上场 · ${k.stages[Math.min(kStage, k.stages.length - 1)].name}`)
-                : h('div', { class: 'wfp' }, `${k.price} 🪙 招募 · 从蛋壳养起`)
+                : h('div', { class: 'wfp' }, `${k.price} 🪙 招募 · 从蛋壳养起`),
+            /* 2026-12-19：每种伙伴一个天赋（见 ui-pets.js），挑伙伴时能看见各自的本领 */
+            (typeof PetExtra !== 'undefined' && PetExtra.talentLine(k.id)) ? h('div', { class: 'wfp' }, PetExtra.talentLine(k.id)) : '',
+            (typeof PetExtra !== 'undefined' && PetExtra.starLv(k.id) > 0) ? h('div', { class: 'wfp' }, `⭐ 星光 Lv${PetExtra.starLv(k.id)} · ${PetExtra.starTitle(PetExtra.starLv(k.id))}`) : ''
           );
           kgrid.appendChild(tile);
         });

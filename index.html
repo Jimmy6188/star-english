@@ -23,7 +23,7 @@
       document.documentElement.dataset.theme = _eff;
     } catch (e) { document.documentElement.dataset.theme = 'dark'; }
   </script>
-  <link rel="stylesheet" href="css/style.css?v=52">
+  <link rel="stylesheet" href="css/style.css?v=53">
 </head>
 <body>
   <canvas id="starfield"></canvas>
@@ -51,6 +51,7 @@
           <div id="pet-name"></div>
           <div id="pet-stage"></div>
           <div id="pet-progress"></div>
+          <div id="pet-extra"></div>
           <button id="btn-feed" class="btn btn-gold">🍞 喂能量块</button>
           <button id="btn-pet-swap" class="btn small">🛰️ 换伙伴<span class="new-dot">新</span></button>
           <div class="row-gap" style="margin-top:8px">
@@ -75,12 +76,20 @@
         </div>
       </div>
 
+      <!-- 伙伴今日委托（2026-12-19）：三件学习小事，做到了自动打勾 -->
+      <div id="pet-quest-slot"></div>
+
       <!-- 错词来袭 / BOSS 跟在任务后面，属于"今天要做的事" -->
       <div id="weak-slot"></div>
 
+      <!-- 加餐区：单栏顺序往下滚（学科宫格 → 每日加餐），和 v52 一样。
+           窄屏（<1100px）额外在宫格上方放一条可横滑的"每日加餐"快捷条，完整分组默认收起；
+           宽屏（≥1100px）不显示快捷条，分组默认展开（ui-screens.js renderHome 里设）。
+           2026-12-19 曾把宽屏改成"宫格 + 加餐"左右双栏，家长反馈视觉乱，当天撤回 -->
+      <div id="extras-strip"></div>
       <div id="subjects-slot"></div>
 
-      <details class="grp" open>
+      <details class="grp" id="extras-grp">
         <summary>🎓 每日加餐<span class="grp-sub">短文 · 句子默写 · KET对话 · 场景词卡 · 每日一诗 · 每日一星</span></summary>
         <div class="grp-body">
           <div id="sentence-slot"></div>
@@ -121,50 +130,57 @@
   <div id="modal-root"></div>
   <div id="toast"></div>
 
-  <script src="js/data.js?v=52"></script>
-  <script src="js/data-ipa.js?v=52"></script>
-  <script src="js/audio.js?v=52"></script>
-  <script src="js/store.js?v=52"></script>
-  <script src="js/ui-kit.js?v=52"></script>
-  <script src="js/ui-handwrite.js?v=52"></script>
-  <script src="js/ui-screens.js?v=52"></script>
-  <script src="js/ui-kp.js?v=52"></script>
-  <script src="js/ui-quest.js?v=52"></script>
-  <script src="js/ui-boss.js?v=52"></script>
-  <script src="js/ui-math.js?v=52"></script>
-  <script src="js/ui-think.js?v=52"></script>
-  <script src="js/ui-phonics.js?v=52"></script>
-  <script src="js/data-chinese.js?v=52"></script>
-  <script src="js/data-poems-extra.js?v=52"></script>
-  <script src="js/data-kp.js?v=52"></script>
-  <script src="js/ui-chinese.js?v=52"></script>
-  <script src="js/ui-subject.js?v=52"></script>
-  <script src="js/data-science.js?v=52"></script>
-  <script src="js/data-science-plus.js?v=52"></script>
-  <script src="js/data-daofa.js?v=52"></script>
-  <script src="js/data-math-kp.js?v=52"></script>
-  <script src="js/data-junior-prep.js?v=52"></script>
-  <script src="js/data-writing.js?v=52"></script>
-  <script src="js/data-junior.js?v=52"></script>
-  <script src="js/ui-reading.js?v=52"></script>
-  <script src="js/data-sentence.js?v=52"></script>
-  <script src="js/ui-sentence.js?v=52"></script>
-  <script src="js/data-ket.js?v=52"></script>
-  <script src="js/ui-ket.js?v=52"></script>
-  <script src="js/data-ketwords.js?v=52"></script>
-  <script src="js/data-scene.js?v=52"></script>
-  <script src="js/data-td.js?v=52"></script>
-  <script src="js/data-geo.js?v=52"></script>
-  <script src="js/ui-ketwords.js?v=52"></script>
-  <script src="js/ui-scene.js?v=52"></script>
-  <script src="js/ui-defense.js?v=52"></script>
-  <script src="js/ui-globe.js?v=52"></script>
-  <script src="js/voice-engine.js?v=52"></script>
-  <script src="js/ui-voice.js?v=52"></script>
-  <script src="js/ui-writing.js?v=52"></script>
-  <script src="js/data-arena.js?v=52"></script>
-  <script src="js/ui-arena.js?v=52"></script>
-  <script src="js/ui-extras.js?v=52"></script>
-  <script src="js/app.js?v=52"></script>
+  <script src="js/data.js?v=53"></script>
+  <script src="js/data-ipa.js?v=53"></script>
+  <script src="js/audio.js?v=53"></script>
+  <script src="js/store.js?v=53"></script>
+  <script src="js/ui-kit.js?v=53"></script>
+  <script src="js/ui-handwrite.js?v=53"></script>
+  <script src="js/ui-screens.js?v=53"></script>
+  <script src="js/ui-kp.js?v=53"></script>
+  <script src="js/ui-quest.js?v=53"></script>
+  <script src="js/ui-boss.js?v=53"></script>
+  <script src="js/ui-math.js?v=53"></script>
+  <script src="js/ui-think.js?v=53"></script>
+  <script src="js/ui-phonics.js?v=53"></script>
+  <script src="js/data-chinese.js?v=53"></script>
+  <script src="js/data-poems-extra.js?v=53"></script>
+  <script src="js/data-kp.js?v=53"></script>
+  <script src="js/data-guwen-plus.js?v=53"></script>
+  <script src="js/data-read-plus.js?v=53"></script>
+  <script src="js/data-enread-plus.js?v=53"></script>
+  <script src="js/ui-chinese.js?v=53"></script>
+  <script src="js/ui-subject.js?v=53"></script>
+  <script src="js/data-science.js?v=53"></script>
+  <script src="js/data-science-plus.js?v=53"></script>
+  <script src="js/data-daofa.js?v=53"></script>
+  <script src="js/data-math-kp.js?v=53"></script>
+  <script src="js/data-junior-prep.js?v=53"></script>
+  <script src="js/data-writing.js?v=53"></script>
+  <script src="js/data-junior.js?v=53"></script>
+  <script src="js/data-junior-plus.js?v=53"></script>
+  <script src="js/ui-reading.js?v=53"></script>
+  <script src="js/data-sentence.js?v=53"></script>
+  <script src="js/ui-sentence.js?v=53"></script>
+  <script src="js/data-ket.js?v=53"></script>
+  <script src="js/data-ket-plus.js?v=53"></script>
+  <script src="js/ui-ket.js?v=53"></script>
+  <script src="js/data-ketwords.js?v=53"></script>
+  <script src="js/data-scene.js?v=53"></script>
+  <script src="js/data-td.js?v=53"></script>
+  <script src="js/data-geo.js?v=53"></script>
+  <script src="js/ui-ketwords.js?v=53"></script>
+  <script src="js/ui-scene.js?v=53"></script>
+  <script src="js/ui-defense.js?v=53"></script>
+  <script src="js/ui-globe.js?v=53"></script>
+  <script src="js/voice-engine.js?v=53"></script>
+  <script src="js/ui-voice.js?v=53"></script>
+  <script src="js/ui-writing.js?v=53"></script>
+  <script src="js/data-arena.js?v=53"></script>
+  <script src="js/data-exped.js?v=53"></script>
+  <script src="js/ui-arena.js?v=53"></script>
+  <script src="js/ui-extras.js?v=53"></script>
+  <script src="js/ui-pets.js?v=53"></script>
+  <script src="js/app.js?v=53"></script>
 </body>
 </html>

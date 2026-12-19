@@ -1969,6 +1969,24 @@ body.cd-playing #screen-quest { height: 100vh; height: 100dvh; }
 .cd-qskip span { font-size: var(--fs-12); color: #8fa8c8; }
 .cd-qskip .btn { color: #cfe4ff !important; border-color: rgba(140,180,225,.5); background: rgba(40,58,88,.9); }
 
+/* 快问卡（v53）：游戏不暂停时弹的紧凑题卡 + 倒计时条（快没时间时变红） */
+.cd-qcard.quick {
+  padding: 10px 14px 12px;
+  border-color: rgba(255,209,102,.6);
+  box-shadow: 0 14px 40px rgba(0,0,0,.6), inset 0 0 30px rgba(255,190,80,.12);
+}
+.cd-qcard.quick .cd-qhead { color: #ffd9a8; }
+.cd-qcard.quick .cd-qword { margin: 6px 0 10px; font-size: 26px; }
+.cd-qcard.quick .cd-qstem { margin: 8px 0 10px; font-size: var(--fs-16); }
+.cd-qcard.quick .cd-qopts { gap: 8px; }
+.cd-qcard.quick .cd-qopt { padding: 10px; font-size: var(--fs-15); }
+.cd-qcard.quick .cd-qopts.judge .cd-qopt { padding: 14px 10px; }
+.cd-qcard.quick.good { border-color: rgba(125,224,168,.9); }
+.cd-qcard.quick.bad { border-color: rgba(255,155,176,.9); }
+.cd-qtimer { height: 5px; margin-top: 6px; border-radius: 999px; background: rgba(255,255,255,.14); overflow: hidden; }
+.cd-qtimer i { display: block; height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, #ffd166, #ff9f43); transition: width .1s linear; }
+.cd-qtimer.low i { background: linear-gradient(90deg, #ff6b6b, #ff3d5a); }
+
 /* ---------- 提示条 ---------- */
 .cd-toast {
   position: absolute; left: 50%; top: 12%; transform: translate(-50%, -8px);
@@ -2017,3 +2035,61 @@ body.cd-playing #screen-quest { height: 100vh; height: 100dvh; }
 /* 结算页：大 emoji 取代英文印章 */
 .cd-settle-emoji { font-size: 52px; line-height: 1.1; margin: 4px 0 2px; }
 .cd-settle .finish-stamp { display: none; }
+
+/* ===== 2026-12-19 伙伴新玩法：星光光环 / 今日委托卡 / 伙伴故事 ===== */
+#pet-wrap { transition: filter .4s; }
+.star-glow-1 { filter: drop-shadow(0 0 5px rgba(255, 221, 128, .75)); }
+.star-glow-2 { filter: drop-shadow(0 0 7px rgba(205, 231, 255, .9)); }
+.star-glow-3 { filter: drop-shadow(0 0 10px rgba(255, 209, 102, 1)); }
+.star-glow-4 { animation: starHue 7s linear infinite; }
+@keyframes starHue {
+  from { filter: drop-shadow(0 0 12px #ffd166) hue-rotate(0deg); }
+  to { filter: drop-shadow(0 0 12px #ffd166) hue-rotate(360deg); }
+}
+.pet-quest { padding: 12px 16px; }
+.pet-quest.all-done { border-color: var(--gold-strong); }
+.pq-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pq-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.pq-row {
+  display: flex; align-items: center; gap: 6px; min-width: 0; padding: 8px 10px;
+  border-radius: var(--radius-m); background: var(--fill-1); border: 1px solid var(--line-2);
+  font-size: var(--fs-14); font-weight: 700;
+}
+.pq-row .pq-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pq-row .pq-mark { color: var(--text-low); font-weight: 800; }
+.pq-row.done { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: var(--accent); }
+.pq-row.done .pq-mark { color: #58e08a; }
+@media (max-width: 480px) { .pq-list { grid-template-columns: 1fr; } }
+.story-chapter { padding: 12px; margin-bottom: 10px; }
+.story-chapter.locked { opacity: .55; }
+
+/* ===== 2026-12-19 每日加餐：窄屏快捷条（放在学科宫格上方）；宽屏保持单栏顺序 ===== */
+.extras-strip-card { padding: 12px 14px; }
+.extras-strip {
+  display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px;
+  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+}
+.extras-chip {
+  flex: 0 0 auto; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 8px 12px; border-radius: var(--radius-m); border: 1px solid var(--line-3); background: var(--fill-3);
+  color: var(--text-hi); font-family: inherit; box-shadow: 0 3px 0 var(--btn-edge); cursor: pointer; transition: transform .08s;
+}
+.extras-chip b { font-size: var(--fs-14); white-space: nowrap; }
+.extras-chip .tiny { white-space: nowrap; }
+.extras-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--btn-edge); }
+.card-flash { animation: cardFlash 1.8s ease-out; }
+@keyframes cardFlash {
+  0%, 60% { box-shadow: 0 0 0 3px var(--gold-strong), var(--shadow-card); }
+  100% { box-shadow: var(--shadow-card); }
+}
+/* 宽屏（≥1100px）不出快捷条：页面保持单栏顺序"学科宫格 → 展开的每日加餐分组"，和 v52 一样。
+   （2026-12-19 试过把宽屏做成"宫格 + 加餐"左右双栏，家长反馈视觉乱，当天撤回） */
+@media (min-width: 1100px) { #extras-strip { display: none; } }
+
+/* ===== 2026-12-19 家长面板：内容余量表 ===== */
+.stock-list { display: grid; gap: 6px; }
+.stock-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: var(--fs-14); }
+.stock-bar { height: 8px; border-radius: 999px; background: var(--fill-3); overflow: hidden; }
+.stock-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--gold-strong), #ff9f43); }
+.stock-num { font-weight: 700; white-space: nowrap; }
+.stock-num.done { color: var(--gold-strong); }

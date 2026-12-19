@@ -401,15 +401,16 @@ setQuestSub('var(--gold-strong)');
 setQuestSub('var(--gold-strong)');
     showScreen('quest');
     const done = Store.state.chinese.reads;
+    const allRead = done.length >= CN_READINGS.length;   /* 读完全部：随机抽一篇重温 */
     const next = CN_READINGS.find(r => !done.includes(r.id)) || this.pick(CN_READINGS);
     const root = $('#quest-root');
     root.innerHTML = '';
     root.appendChild(h('div', { class: 'quest-top' },
       h('button', { class: 'quest-exit', onclick: () => { clearTimeout(this.poemTimer); Sound.stopSpeak(); showScreen('home'); renderHome(); } }, icon('x')),
-      h('div', { class: 'quest-prog' }, `📖 阅读训练营 ${done.length}/${CN_READINGS.length}`)
+      h('div', { class: 'quest-prog' }, `📖 阅读训练营 ${done.length}/${CN_READINGS.length}${allRead ? ' · 🔁 重温模式' : ''}`)
     ));
     root.appendChild(h('div', { class: 'card drill-card' },
-      h('div', { class: 'drill-tag' }, next.title),
+      h('div', { class: 'drill-tag' }, next.title, allRead ? h('span', { class: 'level-badge' }, '已读完 · 重温') : ''),
       h('div', { class: 'drill-text', style: 'text-align:left' }, next.text),
       h('div', { class: 'tiny', style: 'margin-bottom:8px' }, '读完点下方开始答题（3 题，答对得金币）'),
       h('button', { class: 'btn btn-main big', onclick: () => { Sound.tap(); this.readQuiz(next); } }, '开始答题 →')
@@ -440,6 +441,7 @@ setQuestSub('var(--gold-strong)');
   guwenList() {
     Sound.stopSpeak();
     const done = (Store.state.chinese.guwen || []);
+    const allRead = done.length >= CN_GUWEN.length;   /* 读完全部：随机抽一篇重温 */
     const next = CN_GUWEN.find(g => !done.includes(g.id)) || this.pick(CN_GUWEN);
 setQuestSub('var(--gold-strong)');
     showScreen('quest');
@@ -447,10 +449,10 @@ setQuestSub('var(--gold-strong)');
     root.innerHTML = '';
     root.appendChild(h('div', { class: 'quest-top' },
       h('button', { class: 'quest-exit', onclick: () => { clearTimeout(this.poemTimer); Sound.stopSpeak(); showScreen('home'); renderHome(); } }, icon('x')),
-      h('div', { class: 'quest-prog' }, `🧧 小古文 ${done.length}/${CN_GUWEN.length}`)
+      h('div', { class: 'quest-prog' }, `🧧 小古文 ${done.length}/${CN_GUWEN.length}${allRead ? ' · 🔁 重温模式' : ''}`)
     ));
     root.appendChild(h('div', { class: 'card drill-card' },
-      h('div', { class: 'drill-tag' }, `${next.emoji} ${next.title}`, h('span', { class: 'level-badge' }, next.source)),
+      h('div', { class: 'drill-tag' }, `${next.emoji} ${next.title}`, h('span', { class: 'level-badge' }, next.source), allRead ? h('span', { class: 'level-badge' }, '已读完 · 重温') : ''),
       h('div', { class: 'gw-text' }, next.text),
       h('div', { class: 'tiny en-gloss', style: 'text-align:left' }, `📖 字词卡：${next.gloss}`),
       h('div', { class: 'tiny', style: 'margin-top:8px' }, '先自己读一读、猜猜意思，再答 3 道题（白话翻译在最后揭晓）'),

@@ -24,10 +24,33 @@
  *   2026-12-13 拍板「群英台地」：第五片不做地理，改成四科混合拔高。
  *   波间 4 题四科各一道（顺序每关打乱），首领 3 题；每科几种题型轮换，错误选项按真实错因编并写明错在哪；
  *   本局答错的题，首领波优先换着花样再考一次。
+ *
+ * 2026-12-19 家长拍板「加题量、加难度」（孩子反馈"题少、没难度"）。
+ * 实测一关 173 秒只有 7 题，前 4 题隔 25~43 秒才出一道，首领 3 题挤在 3 秒里，再干等 49 秒结算。改为：
+ *   · 节奏：每波中途弹一道「快问」——游戏不暂停、10 秒倒计时、答对放支援炮火打最前面的怪；
+ *     首领的三题答完后，剩下的时间连续出快问（「扫尾连问」）直到本关结算。每关约 7 题 → 15 题左右，局长不变。
+ *   · 难度：四片大陆各分三档题型（第 N 关从第 N 档起步），再加自适应——连对 3 题升一档、连错 2 题降一档，
+ *     升降档记在存档里（subj[大陆].off）。英语大陆从一种题型扩到五种（看词选义 / 听音选义 / 中→英 / 补全单词 / 语境选词）。
+ *   · 错题来袭：远征里答错的题会再出现；语文、数学、科学、KET 对话、单词保卫战的错题池也接进来，答对当场出本 +1🪙。
+ *   快问只奖不罚；波尾和首领题照旧不限时、答错不扣东西。
  * ============================================================ */
 
 /* 攒 3 个火种换 1 颗星火；最多存 3 颗 */
 const SPARK_COST = 3, SPARK_MAX = 3;
+
+/* 快问：开打多少秒后出、两道快问之间至少隔多少秒、限时多少秒
+ * （三档的题更费脑子，反而少给两秒——难在题上，不在时间上拧） */
+const QUICK_DELAY = 5, QUICK_GAP = 12, QUICK_TIME = { 1: 10, 2: 10, 3: 8 };
+/* 答对几道快问才顶 1 个火种：快问多了，汇率调慢，整局能拿的星火和以前差不多（星火是清屏大招，不能太多） */
+const QUICK_FUEL = 4;
+
+/* 玩法说明里各大陆通用的几条，接在每片大陆自己的说明后面 */
+const HOW_EXTRA = [
+  '每波开打几秒后会弹一道「⚡ 快问」：游戏不暂停，倒计时内答对，支援炮火帮你打掉最前面的怪',
+  '首领的三道题答完后会一直出快问，直到这一关结算——所以一关大约有 15 道题',
+  '题目分三档，一关比一关难；连对 3 题再升一档，连错 2 题就降一档',
+  '你答错过的题（还有语文、数学、科学、英语星系里的错题）会在这里再出现，答对就清零，另得 1 🪙',
+];
 
 /* 每片大陆 3 关、每关 5 波（第 5 波是首领）。一关一局：靠 URL 的 level 参数让游戏本体直接从第 N 关开局 */
 const LEVELS = 3, WAVES = 5;
@@ -206,33 +229,189 @@ function enQuestion() {
 }
 
 /* ============================================================
- * 出题：语文按波次递进
- *   tier 1（第 1~2 波）  字形辨析 / 量词
- *   tier 2（第 3~4 波）  五言接龙
- *   tier 3（首领波）     七言接龙
- * 数学同样按波次递进（出题器在 ui-math.js，见下面的 mathQuestion）
- *   tier 1（第 1~2 波）  口算
- *   tier 2（第 3~4 波）  竖式 / 单位换算 / 周长面积 / 一步应用题
- *   tier 3（首领波）     两步应用题
- * 科学（见下面的 sciQuestion）
- *   tier 1（第 1~2 波）  判断题
- *   tier 2（第 3~4 波）  四选一
- *   tier 3（首领波）     四选一
+ * 出题表（v53）：每片大陆分三档题型，每一档再分「前两波 / 后两波 / 首领波 / 快问」四个位置。
+ *   第 N 关从第 N 档起步（第 1 关 → 一档，第 3 关 → 三档），自适应再上下调一档。
+ *   一档 = 以前的题（孩子已经做熟的那套），二、三档逐步换成更难的题型。
+ *   数学和科学的出题器在下面（mathQuestion 系列 / sciQuestion），
+ *   拔高题型（挑战口算、找错、知识点、诗句理解、作者、拔高…）原来是群英台地专用的，现在各大陆高档位也用。
  * ============================================================ */
-function makeQuestion(landId, tier, avoid) {
-  if (landId === 'cn') {
-    if (tier === 1) {
-      const bank = Math.random() < 0.65 ? (typeof CN_TRAPS !== 'undefined' ? CN_TRAPS : null)
-        : (typeof CN_WORDFIT !== 'undefined' ? CN_WORDFIT : null);
-      return pickBankQuestion(bank) || poemQuestion(5);
-    }
-    if (tier === 2) return poemQuestion(5) || poemQuestion(7) || pickBankQuestion(typeof CN_TRAPS !== 'undefined' ? CN_TRAPS : null);
-    return poemQuestion(7) || poemQuestion(5) || pickBankQuestion(typeof CN_IDIOMS !== 'undefined' ? CN_IDIOMS : null);
-  }
-  if (landId === 'math') return mathQuestion(tier);
-  if (landId === 'sci') return sciQuestion(tier, avoid);
-  return enQuestion();
+const LAND_TYPES = {
+  /* 英语：认得（看词选义）→ 听懂（听音选义）→ 会写会用（中→英、补全单词、语境选词） */
+  en: {
+    1: { early: ['看词选义'], late: ['看词选义'], boss: ['看词选义'], quick: ['看词选义'] },
+    2: { early: ['看词选义', '听音选义'], late: ['中→英', '听音选义'], boss: ['中→英', '补全单词', '语境选词'], quick: ['看词选义', '听音选义'] },
+    3: { early: ['听音选义', '语境选词'], late: ['中→英', '补全单词'], boss: ['语境选词', '补全单词', '中→英'], quick: ['听音选义', '中→英'] },
+  },
+  /* 语文：字形、词语 → 成语、诗句理解 → 作者、古文字词；接龙照旧由五言到七言 */
+  cn: {
+    1: { early: ['字形辨析', '词语运用'], late: ['五言接龙'], boss: ['七言接龙'], quick: ['字形辨析', '词语运用'] },
+    2: { early: ['字形辨析', '成语'], late: ['诗句理解', '五言接龙'], boss: ['七言接龙', '作者', '诗句理解'], quick: ['字形辨析', '成语'] },
+    3: { early: ['成语', '古文字词'], late: ['诗句理解', '作者'], boss: ['七言接龙', '古文字词', '诗句理解'], quick: ['成语', '古文字词'] },
+  },
+  /* 数学：口算 → 找错、知识点 → 挑战口算 */
+  math: {
+    1: { early: ['口算'], late: ['竖式应用'], boss: ['两步应用'], quick: ['口算'] },
+    2: { early: ['口算', '找错'], late: ['竖式应用', '知识点'], boss: ['两步应用', '知识点'], quick: ['口算', '找错'] },
+    3: { early: ['找错', '挑战口算'], late: ['知识点', '竖式应用'], boss: ['两步应用', '挑战口算', '找错'], quick: ['挑战口算', '找错'] },
+  },
+  /* 科学：判断、四选一 → 拔高题（学过的课优先） */
+  sci: {
+    1: { early: ['判断'], late: ['四选一'], boss: ['四选一'], quick: ['判断'] },
+    2: { early: ['判断', '四选一'], late: ['四选一', '拔高'], boss: ['拔高', '四选一'], quick: ['判断', '四选一'] },
+    3: { early: ['拔高'], late: ['拔高', '四选一'], boss: ['拔高'], quick: ['四选一', '拔高'] },
+  },
+};
+const TIER_STARS = { 1: '★☆☆ 一档', 2: '★★☆ 二档', 3: '★★★ 三档' };
+const LAND_EMJ = { en: '💡英语', cn: '📖语文', math: '🔢数学', sci: '🔬科学', mix: '👑四科' };
+
+/* 现成的四选一题（字形辨析 / 词语运用 / 各科错题）转成题卡 */
+function cnBankCard(bank, type, avoid) {
+  if (!Array.isArray(bank) || !bank.length) return null;
+  const rest = bank.filter(x => x && x.q && Array.isArray(x.opts) && !avoid.has(x.q));
+  const q = pickOne(rest.length ? rest : bank);
+  if (!q || !Array.isArray(q.opts)) return null;
+  avoid.add(q.q);
+  return { stem: q.q, stemKind: 'sentence', opts: shuffle(q.opts.map((t, i) => ({ t, ok: i === q.ans }))), tip: q.tip || '', speak: null, judge: false, type };
 }
+/* 诗句接龙：讲解里写明下一句和出处。本局出过的尽量不重复，学过的诗都出过了才允许重复（题池不大，不能出空题） */
+function poemCard(len, avoid) {
+  let q = null;
+  for (let i = 0; i < 6; i++) {
+    q = poemQuestion(len);
+    if (!q || !avoid.has(q.stem)) break;
+  }
+  if (!q) return null;
+  avoid.add(q.stem);
+  const right = q.opts.find(o => o.ok);
+  return Object.assign(q, { judge: false, type: len === 5 ? '五言接龙' : '七言接龙', tip: `下一句是「${right ? right.t : ''}」（出自${q.tip}）` });
+}
+
+/* ============================================================
+ * 英语题库扩充（v53）：和单词保卫战共用当前册的词
+ * ============================================================ */
+/* 给一个词配中文释义的四选一。干扰项先挑同一单元的词（墙 / 地板 / 庭院这种同主题的，比全书乱抽难），
+   同单元的不够再从全书补；去掉"包含关系"的词（warm 和 warm up、try 和 try your best 的意思孩子分不清） */
+let TD_UNIT = null;
+function tdUnitOf(w) {
+  if (!TD_UNIT) {
+    TD_UNIT = {};
+    (typeof TD_BOOKS !== 'undefined' ? TD_BOOKS : []).forEach(b => (b.units || []).forEach(u => (u.words || []).forEach(x => { if (x && x.w) TD_UNIT[x.w] = u.id; })));
+  }
+  return TD_UNIT[w];
+}
+function meaningCard(w, type, listen) {
+  const all = tdWords(), unit = tdUnitOf(w.w);
+  const seen = new Set([w.zh]), opts = [{ t: w.zh, ok: true }];
+  const take = (list, until) => { for (const d of list) { if (opts.length >= until) return; if (seen.has(d.zh) || d.w === w.w || d.w.includes(w.w) || w.w.includes(d.w)) continue; seen.add(d.zh); opts.push({ t: d.zh, ok: false }); } };
+  const same = shuffle(all.filter(d => tdUnitOf(d.w) === unit));
+  take(same, 3);          /* 同单元挑两个 */
+  take(shuffle(all), 4);  /* 再从别的单元补一个 */
+  take(same, 4);          /* 同单元不够两个也没关系，能凑齐四个就行 */
+  if (opts.length < 4) return null;
+  return { stem: listen ? '' : w.w, stemKind: listen ? 'listen' : 'word', opts: shuffle(opts),
+    tip: `${w.w} 的意思是「${w.zh}」。`, speak: w.w, judge: false, type };
+}
+/* 看词选义 / 听音选义。avoid 是本局出过的单词，同一局尽量不重复 */
+function enMeaningCard(listen, avoid) {
+  const w = enPick(avoid, x => !/!/.test(x.w));
+  if (!w) return null;
+  const c = meaningCard(w, listen ? '听音选义' : '看词选义', listen);
+  if (c) avoid.add(w.w);
+  return c;
+}
+/* KET 对话题：整段对话挖空一句（和 KET 补全对话模块同一种题，搬进远征当错题来袭） */
+function ketCard(d) {
+  const stem = d.lines.map((ln, i) => (i === d.miss ? `${ln.who}: ＿＿＿＿＿` : `${ln.who}: ${ln.t}`)).join('\n');
+  return { stem, stemKind: 'sentence', speak: null, judge: false, type: 'KET对话', tip: d.tip || '',
+    opts: shuffle([{ t: d.answer, ok: true }].concat((d.opts || []).map(t => ({ t, ok: false })))) };
+}
+/* 中→英：错误选项挑拼写相近的词，并告诉他那个词的意思 */
+function enZhCardX(w, all) {
+  const seen = new Set([w.w]), decoys = [];
+  const fits = d => d.w !== w.w && d.zh !== w.zh && !d.w.includes(w.w) && !w.w.includes(d.w);
+  const take = list => { for (const d of list) { if (decoys.length >= 3) return; if (!seen.has(d.w) && fits(d)) { seen.add(d.w); decoys.push(d); } } };
+  take(shuffle(all.filter(d => d.w[0].toLowerCase() === w.w[0].toLowerCase())));
+  take(shuffle(all.filter(d => Math.abs(d.w.length - w.w.length) <= 1)));
+  take(shuffle(all));
+  if (decoys.length < 3) return null;
+  return { stem: `「${w.zh}」用英语怎么说？`, stemKind: 'sentence', judge: false, type: '中→英', speak: null,
+    opts: shuffle([{ t: w.w, ok: true }].concat(decoys.map(d => ({ t: d.w, ok: false, why: `${d.w} 的意思是「${d.zh}」` })))),
+    tip: `「${w.zh}」就是 ${w.w}。` };
+}
+/* 语境选词：句子挖一个空，选最合适的词（题库在 data-exped.js，逐句手工核对过只有一个答案说得通） */
+function enContextCard(avoid) {
+  if (typeof EXPED_EN_CONTEXT === 'undefined' || !EXPED_EN_CONTEXT.length) return null;
+  const rest = EXPED_EN_CONTEXT.filter(x => x && x.w && x.s && !avoid.has(x.w));
+  const x = pickOne(rest.length ? rest : EXPED_EN_CONTEXT);
+  if (!x) return null;
+  avoid.add(x.w);
+  const w = tdWords().find(d => d.w === x.w);
+  const opts = shuffle([{ t: x.w, ok: true }].concat((x.opts || []).map(o => ({ t: o, ok: false }))));
+  if (opts.length !== 4) return null;
+  return { stem: x.s.replace('___', '＿＿＿'), stemKind: 'sentence', opts, speak: null, judge: false, type: '语境选词',
+    tip: `填 ${x.w}（${w ? w.zh : ''}）。整句：${x.s.replace('___', x.w)}` };
+}
+/* 从当前册里挑一个本局还没出过的词 */
+function enPick(avoid, pred) {
+  const all = tdWords().filter(pred);
+  const rest = all.filter(x => !avoid.has(x.w));
+  return pickOne(rest.length ? rest : all) || null;
+}
+
+/* ============================================================
+ * 古文字词（语文大陆三档题型）：《某篇》里「某字」是什么意思？
+ * 题库在 data-exped.js（EXPED_GUWEN_WORDS），干扰项是逐题手配的。
+ * （一开始试过从每篇的字词卡里随机抽意思当干扰项，抽出来的八竿子打不着——「恭勤」配"各位哥哥"，
+ *   孩子靠排除就能选出来，练不到东西，所以改成手配。）
+ * ============================================================ */
+function guwenWordCard(avoid) {
+  if (typeof EXPED_GUWEN_WORDS === 'undefined' || !EXPED_GUWEN_WORDS.length) return null;
+  const rest = EXPED_GUWEN_WORDS.filter(x => x && x.t && x.w && x.a && !avoid.has(x.t + '|' + x.w));
+  const x = pickOne(rest.length ? rest : EXPED_GUWEN_WORDS);
+  if (!x || !Array.isArray(x.d) || x.d.length !== 3) return null;
+  const opts = shuffle([{ t: x.a, ok: true }].concat(x.d.map(t => ({ t, ok: false }))));
+  if (new Set(opts.map(o => o.t)).size !== 4) return null;
+  avoid.add(x.t + '|' + x.w);
+  return { stem: x.q || `《${x.t}》里「${x.w}」是什么意思？`, stemKind: 'sentence', opts,
+    tip: `「${x.w}」在这里是「${x.a}」的意思。`, speak: null, judge: false, type: '古文字词' };
+}
+
+/* 题型 → 出题函数。参数 avoid 是本局已出过的题（各题型自己往里加） */
+const typed = (c, type) => (c ? Object.assign(c, { judge: !!c.judge, type }) : null);
+function retryMake(make) { for (let i = 0; i < 8; i++) { const q = make(); if (q) return q; } return null; }
+const TYPE_MAKE = {
+  '看词选义': a => enMeaningCard(false, a),
+  '听音选义': a => enMeaningCard(true, a),
+  '中→英': a => { const w = enPick(a, x => !/!/.test(x.w)); if (!w) return null; const c = enZhCardX(w, tdWords()); if (c) a.add(w.w); return c; },
+  '补全单词': a => {
+    for (let i = 0; i < 6; i++) {
+      const w = enPick(a, x => /^[a-zA-Z]{4,}$/.test(x.w));
+      if (!w) return null;
+      const c = enFillCard(w);
+      if (c) { a.add(w.w); return c; }
+    }
+    return null;
+  },
+  '语境选词': a => enContextCard(a),
+  '字形辨析': a => cnBankCard(typeof CN_TRAPS !== 'undefined' ? CN_TRAPS : null, '字形辨析', a),
+  '词语运用': a => cnBankCard(typeof CN_WORDFIT !== 'undefined' ? CN_WORDFIT : null, '词语运用', a),
+  '成语': a => mixIdiom(a),
+  '诗句理解': a => mixPoemUnderstand(a),
+  '作者': a => mixPoemAuthor(a),
+  '五言接龙': a => poemCard(5, a),
+  '七言接龙': a => poemCard(7, a),
+  '古文字词': a => guwenWordCard(a),
+  /* 程序生成的题偶尔配不齐四个选项（答案太小、错法撞车），多试几次 */
+  '口算': () => typed(mathQuestion(1), '口算'),
+  '竖式应用': () => typed(mathQuestion(2), '竖式应用'),
+  '两步应用': () => typed(mathQuestion(3), '两步应用'),
+  '挑战口算': () => typed(retryMake(() => mixCalc()), '挑战口算'),
+  '找错': () => typed(mixFindError(), '找错'),
+  '知识点': a => mixMathKp(a),
+  '判断': a => typed(sciQuestion(1, a), '判断'),
+  '四选一': a => typed(sciQuestion(2, a), '四选一'),
+  '拔高': a => mixSciBoost(a),
+};
 
 /* ============================================================
  * 数学题：题干和答案来自数学星系 / 练习场 / 应用题专项的出题器，这里做两件事——
@@ -430,11 +609,11 @@ function learnedPoems() {
 /* 四上知识点题（题库现成） */
 function mixMathKp(avoid) {
   if (typeof MATH_KP_DATA === 'undefined') return null;
-  const pool = [];
+  const pool = [], all = [];
   (MATH_KP_DATA.units || []).forEach(u => (u.lessons || []).forEach(l => (l.qs || []).forEach(q => {
-    if (q && q.kind !== 'steps' && !avoid.has(q.q)) pool.push(q);
+    if (q && q.kind !== 'steps' && q.q) { all.push(q); if (!avoid.has(q.q)) pool.push(q); }
   })));
-  const q = pickOne(pool);
+  const q = pickOne(pool) || pickOne(all);
   if (!q) return null;
   const c = bankCard(q, '数学', '知识点');
   if (c) avoid.add(q.q);
@@ -536,10 +715,10 @@ function mixPoemUnderstand(avoid) {
   const selfContained = u => /["“《]/.test(u.q);
   const pool = learnedPoems().filter(p => {
     const u = p.understand;
-    if (!u || !u.q || avoid.has(u.q) || !Array.isArray(u.opts) || !(u.ans >= 0 && u.ans < u.opts.length)) return false;
+    if (!u || !u.q || !Array.isArray(u.opts) || !(u.ans >= 0 && u.ans < u.opts.length)) return false;
     return selfContained(u) || ![...String(u.opts[u.ans])].some(ch => p.title.includes(ch));
   });
-  const p = pickOne(pool);
+  const p = pickOne(pool.filter(x => !avoid.has(x.understand.q))) || pickOne(pool);   /* 本局都出过了才允许重复 */
   if (!p) return null;
   const c = bankCard(p.understand, '语文', '诗句理解');
   if (!c) return null;
@@ -565,7 +744,7 @@ function mixPoemNext() {
 /* 成语解释（题库现成） */
 function mixIdiom(avoid) {
   if (typeof CN_IDIOMS === 'undefined') return null;
-  const b = pickOne(CN_IDIOMS.filter(x => x && x.q && !avoid.has(x.q)));
+  const b = pickOne(CN_IDIOMS.filter(x => x && x.q && !avoid.has(x.q))) || pickOne(CN_IDIOMS.filter(x => x && x.q));
   if (!b) return null;
   const c = bankCard(b, '语文', '成语');
   if (c) avoid.add(b.q);
@@ -574,7 +753,7 @@ function mixIdiom(avoid) {
 /* 作者与朝代：错误选项是别的诗人，并告诉他这位诗人写的是哪一首（佚名、民歌没有作者，不用） */
 function mixPoemAuthor(avoid) {
   const poems = learnedPoems().filter(p => p.author && p.dynasty && !/佚名|民歌|无名/.test(p.author));
-  const p = pickOne(poems.filter(x => !avoid.has(x.title)));
+  const p = pickOne(poems.filter(x => !avoid.has(x.title))) || pickOne(poems);
   if (!p) return null;
   const byAuthor = {};
   poems.forEach(x => { if (!byAuthor[x.author]) byAuthor[x.author] = x.title; });
@@ -724,6 +903,9 @@ const CinderUI = {
     const st = s.cinder.subj[id];
     /* 老档：以前"守住了"就是打完了第 1 关（那时一局只有第 1 关），算第 1 关已通过 */
     if (st.cleared === undefined) st.cleared = (st.wins || 0) > 0 ? 1 : 0;
+    /* v53：自适应难度档（-1 / 0 / +1）和这片大陆的错题池 */
+    if (typeof st.off !== 'number') st.off = 0;
+    if (!Array.isArray(st.wrong)) st.wrong = [];
     return st;
   },
 
@@ -787,6 +969,7 @@ const CinderUI = {
       title: `${l.emoji} ${l.name}`,
       build: c => c.appendChild(h('div', { style: 'text-align:left;line-height:1.95;font-size:15px' },
         l.how.map((t, i) => h('div', {}, `${i + 1}️⃣ ${t}`)),
+        HOW_EXTRA.map((t, i) => h('div', {}, `${l.how.length + i + 1}️⃣ ${t}`)),
         h('div', { class: 'tiny', style: 'margin-top:6px' },
           `一共 ${LEVELS} 关，每关 ${WAVES} 波、换一块新地形，首领一关比一关强；三关都守住就征服这片大陆`,
           cleared ? `（已守住 ${cleared}/${LEVELS} 关）` : ''))),
@@ -806,7 +989,7 @@ const CinderUI = {
     this.level = level || 0;
     this.sciAsked = new Set();           /* 科学题：本局已出过的题号，同一局不重复 */
     /* 群英台地：本关四科的出题顺序、本局答错的题（首领波再考）、本局已出过的题、各科上一题的题型 */
-    this.mixPlan = null; this.mixWrong = []; this.mixAsked = new Set(); this.mixLast = {}; this.mixBossBag = null; this.askWave = 0;
+    this.mixPlan = null; this.mixWrong = []; this.mixAsked = new Set(); this.mixLast = {}; this.mixBossBag = null; this.askWave = 0; this.mixQuickN = 0;
     const st = this.st(land.id);
     st.plays = (st.plays || 0) + 1;
     Store.save && Store.save();
@@ -843,6 +1026,16 @@ const CinderUI = {
 
     frame.addEventListener('load', () => this.onFrameLoad());
     this.asked = 0; this.ok = 0; this.miss = 0;
+    /* v53 新增的本局状态 */
+    this.seen = new Set();                 /* 本局出过的题（出题器各自往里加，同一局尽量不重复） */
+    this.typeN = {}; this.typeOff = {};    /* 每个位置出到第几种题型了；开局随机错开，每局顺序不同 */
+    this.gameWrong = [];                   /* 本局答错的题：首领波先换着花样再考一次 */
+    this.hot = 0; this.cold = 0;           /* 连对 / 连错：连对 3 题升一档，连错 2 题降一档 */
+    this.cleared = 0;                      /* 这一局清掉的错题数 */
+    this.quick = null;                     /* 正在显示的快问（没有就是 null） */
+    this.quickOk = 0; this.quickStreak = 0; this.quickBest = 0; this.quickFuel = 0;
+    this.bossPhase = '';                   /* 首领波：wait 等首领上路 → ask 连答三题 → done 可以出扫尾快问 */
+    this._waveT0 = 0; this._nextQuick = 0; this._lastT = 0;
     this.lastWave = 0; this.lastPhase = '';
     this._lastSpawn = false; this._askedThisWave = false; this._defeated = false; this._won = false;
     this.pending = false; this.sparks = 0; this.sparkFuel = 0; this.bossLeft = 0;
@@ -897,6 +1090,8 @@ const CinderUI = {
        不能只看 spawning=false：那时怪才刚放完、还在路上，弹题会打断战斗。 */
     const gap = !spawning && G.nextIn > 0 && G.nextIn <= 3.0;
     if (gap && k > 0 && !this._askedThisWave) {
+      /* 快问还没收掉就到了波尾：先把游戏停住，等快问答完（或超时）再出波尾题——不然这道波尾题会被快问挡掉 */
+      if (this.quick) { this.quick.defer = true; G.paused = true; return this.tickQuick(); }
       this._askedThisWave = true;
       this.onWaveClear(k);
     }
@@ -906,16 +1101,138 @@ const CinderUI = {
     /* 通关结算（一关一局）：游戏本体打完本关首领会自动换地形进下一关，这里在它换之前结算掉 */
     if (G.phase === 'clear' && !this._won) { this._won = true; setTimeout(() => { if (this.win) this.gameOver(true); }, 2200); }
     if (this.btnSpark) this.syncSparkBtn();
+    this.tickQuick();
+    this.maybeQuick();
+  },
+
+  /* ---------- 快问（v53）：游戏不暂停、限时、只奖不罚 ---------- */
+  /* 倒计时按真实时间走；游戏被暂停时（孩子按了暂停、或到了波尾等出题）倒计时也停住 */
+  tickQuick() {
+    const Q = this.quick;
+    if (!Q) return;
+    const now = performance.now(), dt = Math.min(0.25, (now - (this._lastT || now)) / 1000);
+    this._lastT = now;
+    /* 游戏被暂停时倒计时停住；但如果是"到了波尾、为了等这道快问才暂停的"，停留必须照走，否则两边互相等，卡死 */
+    if (!this.G.paused || Q.defer) Q.left -= dt;
+    if (Q.done) { if (Q.left <= 0) this.closeQuick(); return; }
+    if (Q.bar) {
+      Q.bar.style.width = Math.max(0, Q.left / Q.limit * 100) + '%';
+      Q.bar.parentNode.classList.toggle('low', Q.left < Q.limit * 0.3);
+    }
+    if (Q.left <= 0) this.finishQuick(null, null);
+  },
+  /* 时机：普通波开打几秒后（怪已经在路上）就可以出，两道快问之间隔够 QUICK_GAP 秒，怪太少不出；
+     首领波的三题答完后一直出到本关结算（扫尾连问）。首领波出题前不出，免得和削首领的题挤在一起 */
+  maybeQuick() {
+    if (!this.win || !this.G || this.pending || this.quick || this.G.phase !== 'play') return;
+    const G = this.G, k = G.k || 0;
+    if (G.t < this._nextQuick) return;
+    const alive = (G.mons || []).filter(m => !m.dead && m.hp > 0);
+    if (G.bossWave) {
+      if (this.bossPhase !== 'done' || !alive.length) return;
+      return this.startQuick('tail');
+    }
+    if (!k || G.t - this._waveT0 < QUICK_DELAY) return;
+    if (alive.filter(m => !(m.def && m.def.boss)).length < 2) return;
+    this.startQuick('wave');
+  },
+  startQuick(origin) {
+    if (!this.win || !this.qRoot || this.pending || this.quick) return;
+    const q = this.makeCard('quick');
+    if (!q) return;
+    /* 小紫人伙伴的天赋「星云缓流」给快问倒计时加秒（ui-pets.js）；没带它是 0 */
+    const bonus = (typeof PetExtra !== 'undefined') ? PetExtra.quickBonus() : 0;
+    const limit = (QUICK_TIME[this.tier()] || 10) + bonus;
+    const card = this.buildCard(q, 'quick');
+    if (bonus) card.insertBefore(h('div', { class: 'tiny', style: 'text-align:left;color:#c9b6ff' }, `🌀 星云缓流：倒计时 +${bonus} 秒`), card.children[1] || null);
+    const bar = h('i');
+    card.insertBefore(h('div', { class: 'cd-qtimer' }, bar), card.children[1] || null);
+    this.qRoot.innerHTML = '';
+    this.qRoot.appendChild(card);
+    this.quick = { q, origin, card, bar, limit, left: limit, done: false, defer: false };
+    if (q.speak) Sound.speakWord(q.speak);
+  },
+  /* o 为 null 是超时。答对：支援炮火打最靠前的怪（剩的时间过半算"手速快"，多打一只）+ 金币 */
+  finishQuick(o, btn) {
+    const Q = this.quick;
+    if (!Q || Q.done || !this.win) return;
+    Q.done = true;
+    const q = Q.q, card = Q.card;
+    card.querySelectorAll('.cd-qopt').forEach(b => { b.disabled = true; });
+    const right = card.querySelector('.cd-qopt[data-ok="1"]');
+    if (o && o.ok) {
+      Sound.correct();
+      btn.classList.add('right');
+      const fast = Q.left >= Q.limit * 0.5;
+      const n = this.strike(fast ? 2 : 1);
+      this.G.gold += 15;
+      this.quickOk++;
+      this.quickStreak++;
+      this.quickBest = Math.max(this.quickBest, this.quickStreak);
+      /* 快问的火种攒得慢：答对 QUICK_FUEL 道才顶 1 个火种 */
+      this.quickFuel++;
+      const gotSpark = this.quickFuel >= QUICK_FUEL ? (this.quickFuel = 0, this.addFuel()) : false;
+      this.syncSparkBtn();
+      const said = this.noteResult(true);       /* 升降档的提示优先，别被下面那句盖掉 */
+      Q.left = 0.9;
+      card.classList.add('good');
+      if (!said) this.hint(n ? `⚡ 支援炮火！打掉 ${n} 只${gotSpark ? ' · ✨ 星火到手' : fast ? ' · 手速真快' : ''}`
+        : `✅ 答对！${gotSpark ? '✨ 星火到手 · ' : ''}+15 金币`, 1800);
+    } else {
+      if (o) { Sound.wrong(); btn.classList.add('wrong'); }
+      if (right) right.classList.add('right');
+      this.quickStreak = 0;
+      const said = this.noteResult(false);      /* 降档提示优先 */
+      this.rememberWrong(q);
+      Q.left = 2.4;
+      card.classList.add('bad');
+      const tip = h('div', { class: 'cd-qtip' }, o ? `再想想～ 答案：${right ? right.textContent : ''}${q.tip ? ' · ' + q.tip : ''}`
+        : `时间到～ 答案：${right ? right.textContent : ''}${q.tip ? ' · ' + q.tip : ''}`);
+      card.appendChild(tip);
+      if (!said) this.hint(o ? '差一点！游戏没停，接着来' : '时间到！游戏没停，接着来', 1600);
+    }
+  },
+  /* 快问收掉：如果是因为到了波尾才停住游戏的，这里接着出波尾题 */
+  closeQuick() {
+    const Q = this.quick;
+    if (!Q) return;
+    this.quick = null;
+    if (this.qRoot) this.qRoot.innerHTML = '';
+    /* 扫尾快问一道接一道；普通波里的快问隔久一点，留出看塔防的时间 */
+    this._nextQuick = ((this.G && this.G.t) || 0) + (Q.origin === 'tail' ? 1.5 : QUICK_GAP);
+    if (Q.defer && this.win && this.G) {
+      this._askedThisWave = true;
+      this.askWave = this.G.k || 0;
+      this.askQuestion('wave');                               /* 游戏本来就已经暂停，题目接上就行 */
+    }
+  },
+  /* 支援炮火：打最靠前的 n 只怪（普通怪直接打掉，首领削 12% 血）。返回打中几只 */
+  strike(n) {
+    let hit = 0;
+    try {
+      const w = this.win, G = this.G;
+      const alive = (G.mons || []).filter(m => !m.dead && m.hp > 0).sort((a, b) => (b.s || 0) - (a.s || 0));
+      for (const m of alive) {
+        if (hit >= n) break;
+        const boss = !!(m.def && m.def.boss);
+        w.__cw.hitMonster(m, boss ? m.maxHp * 0.12 : m.maxHp * 3 + 50, 'blast');
+        hit++;
+      }
+      if (hit) w.__cw.FX.shake = Math.max(w.__cw.FX.shake || 0, 0.5);
+    } catch (e) { /* 游戏接口偶尔抽风不影响答题 */ }
+    return hit;
   },
 
   onWaveStart(k) {
     const lv = (this.G && this.G.level) || 0;
     const wave = lv * WAVES + k;                 /* 总波数：第 2 关从第 6 波数起，第 3 关从第 11 波 */
+    this._waveT0 = (this.G && this.G.t) || 0;   /* 这一波开打的时刻：快问从这以后数 */
     const st = this.st();
     if (wave > (st.best || 0)) { st.best = wave; Store.save && Store.save(); }
     if (k % WAVES === 0) {
       this.hint(`⚔️ 第 ${wave} 波 · 首领来了！连答 3 题削它`, 3200);
       this.bossLeft = 3;
+      this.bossPhase = 'wait';
       this.waitBossThenAsk(0);       /* 首领约 2 秒后才走到路上 */
     } else if (k === 1 && lv > 0) {
       this.hint(`🏰 第 ${lv + 1} 关 · 第 ${wave}~${lv * WAVES + WAVES} 波，怪更硬、首领更强`, 2600);
@@ -929,14 +1246,15 @@ const CinderUI = {
     const boss = this.G.mons.find(m => m.def && m.def.boss && !m.dead);
     if (boss) {
       /* 上一题答错后的讲解还没停够：先等它看完再出首领题（首领走过来还要一会儿，不差这一两秒） */
-      if (performance.now() < (this.holdUntil || 0)) {
+      if (performance.now() < (this.holdUntil || 0) || this.quick) {
         this._bossT = setTimeout(() => this.waitBossThenAsk(tries + 1), 400);
         return;
       }
       if (!this.pending) this.askQuestion('boss');
       return;
     }
-    if (tries > 30) return;                 /* 约 9 秒还没出来就放弃这轮题 */
+    /* 约 9 秒还没等到首领（或者塔已经把它打掉了）：这轮首领题作废，首领波可以直接出扫尾快问 */
+    if (tries > 30) { this.bossPhase = 'done'; return; }
     this._bossT = setTimeout(() => this.waitBossThenAsk(tries + 1), 300);
   },
 
@@ -957,35 +1275,114 @@ const CinderUI = {
     setTimeout(() => { if (this.win) this.gameOver(false); }, 2600);
   },
 
-  /* 当前该考哪一档：语文、数学按波次递进 */
-  tierNow(kind) {
-    if (this.land && this.land.id === 'cn') {
-      if (kind === 'boss') return 3;
-      const k = (this.G && this.G.k) || 1;
-      return k <= 2 ? 1 : k <= 4 ? 2 : 3;
+  /* ---------- 难度档（v53）----------
+   * 第 N 关从第 N 档起步，再按这片大陆存档里的自适应偏移上下调一档，夹在 1~3 之间。 */
+  tier() {
+    const off = (this.st().off || 0);
+    return Math.max(1, Math.min(3, (this.level || 0) + 1 + off));
+  },
+  /* 出一道题：按「大陆 × 档位 × 位置」查出题表。同一位置的几种题型轮着出，每局开头随机错开；
+     这一种出不了（题库暂时用完等）就试下一种，这一档全出不了就退一档再试 */
+  makeCard(kind) {
+    const land = this.land && this.land.id;
+    if (land === 'mix') return this.mixQuestion(kind);
+    const phase = kind === 'boss' ? 'boss' : kind === 'wave' ? ((this.askWave || 1) <= 2 ? 'early' : 'late') : 'quick';
+    const table = LAND_TYPES[land] || LAND_TYPES.en;
+    for (let t = this.tier(); t >= 1; t--) {
+      const types = (table[t] && table[t][phase]) || table[1].early;
+      const key = `${land}|${t}|${phase}`;
+      const n = (this.typeN[key] = (this.typeN[key] || 0) + 1);
+      if (this.typeOff[key] === undefined) this.typeOff[key] = rInt(0, 2);
+      for (let i = 0; i < types.length; i++) {
+        const type = types[(n + this.typeOff[key] + i) % types.length];
+        const q = TYPE_MAKE[type] ? TYPE_MAKE[type](this.seen) : null;
+        if (q) return q;
+      }
     }
-    if (this.land && this.land.id === 'math') {
-      if (kind === 'boss') return 3;
-      const k = (this.G && this.G.k) || 1;
-      return k <= 2 ? 1 : 2;
+    return null;
+  },
+  /* 自适应难度：连对 3 题升一档，连错 2 题降一档。升降档记在这片大陆的存档里，下次进来接着用。
+     档位夹在一、三档之间时偏移变了、实际档位没变，就不吭声（免得"题目升级"喊了题却没变）。
+     返回这次有没有喊过升降档——喊过的话，紧跟在后面的"答对了"那句提示就让路 */
+  noteResult(ok) {
+    const before = this.tier();
+    if (ok) {
+      this.hot++; this.cold = 0;
+      if (this.hot >= 3 && this.st().off < 1) { this.st().off++; this.hot = 0; }
+    } else {
+      this.cold++; this.hot = 0;
+      if (this.cold >= 2 && this.st().off > -1) { this.st().off--; this.cold = 0; }
     }
-    if (this.land && this.land.id === 'sci') {
-      if (kind === 'boss') return 3;
-      const k = (this.G && this.G.k) || 1;
-      return k <= 2 ? 1 : 2;
-    }
-    return 0;
+    if (this.tier() === before) return false;
+    Store.save && Store.save();
+    this.hint(ok ? `🔥 连对三题，题目升级！现在是${TIER_STARS[this.tier()]}` : `题目调简单一点，稳住！现在是${TIER_STARS[this.tier()]}`, 2800);
+    return true;
+  },
+  /* 答错的题记进这片大陆的错题池（最多 30 道，再出时答对才拿掉）。程序生成的题存成固定的一道题 */
+  rememberWrong(q) {
+    const st = this.st();
+    const card = {};
+    Object.keys(q).forEach(k => { if (typeof q[k] !== 'function') card[k] = q[k]; });
+    delete card.re;
+    st.wrong = (st.wrong || []).filter(x => x.stem !== card.stem || x.type !== card.type);
+    st.wrong.push(card);
+    if (st.wrong.length > 30) st.wrong.shift();
+    Store.save && Store.save();
+  },
+  /* 错题池里来的题答对了：从池子里拿掉 +1🪙（和别的模块"老错题清零"同一个规矩） */
+  clearWrong(src) {
+    try { src.clear(); } catch (e) { /* 池子已经被别处清掉了也不要紧 */ }
+    this.cleared++;
+    const got = Store.addCoins(1);
+    this.hint(got ? '🔁 错题清零！+1 🪙' : '🔁 错题清零！', 2400);
+  },
+  /* 错题来袭的来源：各科错题池在前，远征自己的错题在后（取的时候从后面取：自己的、最近错的优先） */
+  wrongSources() {
+    const out = [], s = Store.state, land = this.land && this.land.id;
+    const want = sub => land === 'mix' || land === sub;
+    const push = (q, clear) => { if (q && Array.isArray(q.opts) && q.opts.length === 4) out.push({ q: Object.assign({}, q, { re: true }), clear }); };
+    try {
+      if (want('cn')) (s.chinese.wrong || []).forEach(x => {
+        if (x.kind !== 'tiles') push(cnBankCard([x], '语文错题', new Set()), () => Store.clearCnWrong(x.q));
+      });
+      if (want('math') && typeof MathSprint !== 'undefined') (s.math.wrong || []).forEach(x => {
+        if (x.q && typeof x.a === 'number') push(typed({ stem: x.q, stemKind: 'calc', speak: null,
+          opts: MathSprint.options(x.a).map(v => ({ t: String(v), ok: v === x.a })), tip: calcTip(x.q, x.a) }, '口算错题'),
+        () => Store.clearMathWrong(x.q));
+      });
+      if (want('sci')) (Store.subjectWrong('science') || []).forEach(x =>
+        push(bankCard(x, '科学', '科学错题'), () => Store.subjectClearWrong('science', x)));
+      if (want('en')) {
+        (s.enKp && s.enKp.dlgs || []).forEach(x => {
+          const d = (typeof KET_DIALOGUES !== 'undefined' ? KET_DIALOGUES : []).find(k => k.id === x.id);
+          if (d) push(ketCard(d), () => Store.clearEnWrong('dlgs', d.id));
+        });
+        (s.td && s.td.wrong || []).forEach(x => {
+          const w = tdWords().find(d => d.w === x.w);
+          if (w) push(meaningCard(w, '保卫战错词'), () => Store.clearTdWrong(x.w));
+        });
+      }
+    } catch (e) { /* 存档里缺字段不影响出题 */ }
+    (this.st().wrong || []).forEach(q => push(Object.assign({}, q, { re: true }), () => {
+      const st = this.st();
+      st.wrong = (st.wrong || []).filter(x => x.stem !== q.stem || x.type !== q.type);
+    }));
+    return out;
   },
 
   /* ---------- 群英台地出题 ----------
    * 波间 4 题：四科各一道，顺序是本关开局时打乱的 plan。
-   * 首领 3 题：先把本局答错的题各再考一次（还没再考的优先），不够的从四科里不重复地抽。 */
+   * 首领 3 题：先把本局答错的题各再考一次（还没再考的优先），不够的从四科里不重复地抽。
+   * 快问：四科轮着来。 */
   mixQuestion(kind) {
     const plan = this.mixPlan || (this.mixPlan = shuffle(['math', 'cn', 'en', 'sci']));
     const asked = this.mixAsked || (this.mixAsked = new Set());
     const last = this.mixLast || (this.mixLast = {});
     let subj;
-    if (kind === 'boss') {
+    if (kind === 'quick') {
+      this.mixQuickN = ((this.mixQuickN || 0) + 1) % plan.length;
+      subj = plan[this.mixQuickN];
+    } else if (kind === 'boss') {
       const again = (this.mixWrong || []).find(e => !e.again);
       if (again) {
         again.again = true;
@@ -1006,56 +1403,78 @@ const CinderUI = {
   },
 
   /* ---------- 出题 ---------- */
+  /* kind：wave 波尾题 / boss 首领题。出题时游戏暂停 */
   askQuestion(kind) {
-    if (!this.win || !this.qRoot || this.pending) return;
+    if (!this.win || !this.qRoot || this.pending || this.quick) return;
     const lid = this.land && this.land.id;
-    /* 第三个参数是"本局已出过的题号"，只有科学题用（同一局不重复） */
-    const q = lid === 'mix' ? this.mixQuestion(kind)
-      : makeQuestion(lid || 'en', this.tierNow(kind), this.sciAsked || (this.sciAsked = new Set()));
+    let q = null, src = null;
+    if (kind === 'boss' && lid !== 'mix') {
+      /* 首领题：先把本局答错的题换着花样再考一次（群英台地在 mixQuestion 里自己做了） */
+      const again = this.gameWrong.find(e => !e.again);
+      if (again) {
+        again.again = true;
+        q = again.q.remake ? (again.q.remake() || again.q) : Object.assign({}, again.q, { opts: shuffle(again.q.opts.slice()) });
+        q = Object.assign({}, q, { re: true });
+      }
+    }
+    if (!q && kind === 'wave' && this.askWave === 2) {
+      /* 错题来袭：第二道波尾题出这片大陆关联的错题（远征自己的 + 各科错题池），没有就照常出 */
+      src = this.wrongSources().pop() || null;
+      if (src) q = src.q;
+    }
+    if (!q) q = this.makeCard(kind);
     if (!q) return;
     this.pending = true;
+    this._src = src;
     this.G.paused = true;
-    const box = this.qRoot;
-    box.innerHTML = '';
-    const card = h('div', { class: 'cd-qcard' });
-    /* 抬头：群英台地写"科目 · 题型"（首领波再考的题加 🔁），别的大陆写"答对赚金币" */
+    if (kind === 'boss') this.bossPhase = 'ask';
+    this.qRoot.innerHTML = '';
+    this.qRoot.appendChild(this.buildCard(q, kind));
+    /* 只有英语朗读；语文诗句读出来等于给答案 */
+    if (q.speak) Sound.speakWord(q.speak);
+  },
+
+  /* 题卡：抬头（难度 · 科目 · 题型）+ 题干 + 选项。kind 是 wave / boss / quick */
+  buildCard(q, kind) {
+    const lid = this.land && this.land.id;
     const MIX_EMOJI = { math: '🔢', cn: '📖', en: '💡', sci: '🔬' };
-    const head = lid === 'mix'
-      ? (kind === 'boss'
-        ? `⚔️ 削首领 · 还剩 ${this.bossLeft} 题 · ${MIX_EMOJI[q.subj] || ''}${q.subj}${q.re ? ' 🔁' : ''}`
-        : `${MIX_EMOJI[q.subj] || ''}${q.subj} · ${q.type}${q.re ? ' 🔁' : ''}`)
-      : kind === 'boss'
-        ? `⚔️ 削首领 · 还剩 ${this.bossLeft} 题`
-        : (lid === 'cn' ? '📖 答对赚金币'
-          : lid === 'math' ? '🔢 答对赚金币'
-            : lid === 'sci' ? '🔬 答对赚金币' : '💡 答对赚金币');
+    const who = lid === 'mix' ? `${MIX_EMOJI[q.subj] || ''}${q.subj || ''}` : (LAND_EMJ[lid] || '');
+    const star = lid === 'mix' ? '' : `${TIER_STARS[this.tier()]} · `;
+    const head = kind === 'quick' ? `⚡ 快问 · ${star}`
+      : kind === 'boss' ? `⚔️ 削首领 · 还剩 ${this.bossLeft} 题 · ${star}` : star;
+    const card = h('div', { class: 'cd-qcard' + (kind === 'quick' ? ' quick' : '') });
     card.appendChild(h('div', { class: 'cd-qhead' },
-      h('span', {}, head),
+      h('span', {}, `${head}${who}${q.type ? ' · ' + q.type : ''}${q.re ? ' 🔁' : ''}`),
       h('span', { class: 'cd-qstreak' }, this.sparks ? `✨ 星火 ${this.sparks}` : `火种 ${this.sparkFuel}/${SPARK_COST}`)));
-    /* 题干：英语是单词（大号 + 🔊），纯算式也是大号（没有 🔊），语文和数学应用题是句子（中号可换行） */
+    /* 题干：英语是单词（大号 + 🔊），纯算式也是大号（没有 🔊），语文和数学应用题是句子（中号可换行）；
+       听音选义只给一个"再听一次"的按钮（开场已经自动读了一遍） */
     if (q.stemKind === 'word') {
       card.appendChild(h('div', { class: 'cd-qword' }, q.stem,
         h('button', { class: 'btn small', onclick: () => { Sound.stopSpeak(); Sound.speakWord(q.stem); } }, '🔊')));
     } else if (q.stemKind === 'calc') {
       card.appendChild(h('div', { class: 'cd-qword' }, q.stem));
+    } else if (q.stemKind === 'listen') {
+      card.appendChild(h('div', { class: 'cd-qword' }, h('button', { class: 'btn small', onclick: () => { Sound.stopSpeak(); Sound.speakWord(q.speak); } }, '🔊 再听一次')));
     } else {
-      card.appendChild(h('div', { class: 'cd-qstem' }, q.stem));
+      const stem = h('div', { class: 'cd-qstem' }, q.stem);
+      if (/\n/.test(q.stem)) stem.style.whiteSpace = 'pre-line';      /* KET 对话题是多行 */
+      card.appendChild(stem);
     }
     /* 找错题的选项是"451 − 146 = 305"这样的算式：字数超过 8 个但很窄，照常排两列 */
-    const oneCol = this.longOpts(q) && !(lid === 'mix' && q.type === '找错');
+    const oneCol = this.longOpts(q) && !(q.type === '找错');
     const opts = h('div', { class: 'cd-qopts' + (oneCol ? ' one-col' : '') + (q.judge ? ' judge' : '') });
     q.opts.forEach(o => {
       const btn = h('button', { class: 'cd-qopt', 'data-ok': o.ok ? '1' : '0' }, o.t);
-      btn.onclick = () => this.answer(q, o, btn, card, kind);
+      btn.onclick = () => { if (kind === 'quick') this.finishQuick(o, btn); else this.answer(q, o, btn, card, kind); };
       opts.appendChild(btn);
     });
     card.appendChild(opts);
-    card.appendChild(h('div', { class: 'cd-qskip tiny' },
-      h('span', {}, '也可以直接继续看戏 '),
-      h('button', { class: 'btn small', onclick: () => this.skip(kind) }, '跳过')));
-    box.appendChild(card);
-    /* 只有英语朗读；语文诗句读出来等于给答案 */
-    if (q.speak) Sound.speakWord(q.speak);
+    if (kind !== 'quick') {
+      card.appendChild(h('div', { class: 'cd-qskip tiny' },
+        h('span', {}, '也可以直接继续看戏 '),
+        h('button', { class: 'btn small', onclick: () => this.skip(kind) }, '跳过')));
+    }
+    return card;
   },
 
   /* 选项里有超过 8 个字的（成语题）→ 单列排版 */
@@ -1065,8 +1484,24 @@ const CinderUI = {
     return max > 8;
   },
 
+  /* 答对一题攒一个火种，攒够 3 个换 1 颗星火（最多存 3 颗）。返回这次有没有换来星火。
+     星火不能"答一题 = 一次清屏"，所以是 3 个火种换一颗，满仓时火种停在满格不清零（用掉一颗后下一次答对立刻兑换） */
+  addFuel() {
+    if (this.sparks >= SPARK_MAX) { this.sparkFuel = SPARK_COST; return false; }
+    this.sparkFuel++;
+    if (this.sparkFuel >= SPARK_COST) { this.sparkFuel = 0; this.sparks++; return true; }
+    return false;
+  },
+  /* 首领题答完（或者被跳过了）：首领波可以开始出扫尾快问 */
+  bossEnd() {
+    this.bossPhase = 'done';
+    this._nextQuick = ((this.G && this.G.t) || 0) + 2.5;      /* 缓两秒半再出 */
+  },
+
   answer(q, o, btn, card, kind) {
     if (!this.win || !this.pending) return;
+    const src = this._src; this._src = null;
+    const lid = this.land && this.land.id;
     card.querySelectorAll('.cd-qopt').forEach(b => { b.disabled = true; });
     this.pending = false;
     this.asked++;
@@ -1077,21 +1512,13 @@ const CinderUI = {
       this.ok++;
       this.G.gold += 25;                       /* 小钱顺手给，AI 会花掉 */
       if (kind === 'boss') { this.bossLeft--; this.damageBoss(0.34); }
-      /* 星火 = 攒够 3 个火种。不能"答一题 = 一次清屏"：
-         5 波一共才 7 道题，那样塔防就成了答题附赠的动画。 */
-      let gotSpark = false;
-      if (this.sparks >= SPARK_MAX) {
-        /* 已经存满：火种停在满格不清零，等用掉一颗后下一次答对立刻兑换，
-           不能让"满仓时答对"变成一次白答 */
-        this.sparkFuel = SPARK_COST;
-      } else {
-        this.sparkFuel++;
-        if (this.sparkFuel >= SPARK_COST) { this.sparkFuel = 0; this.sparks++; gotSpark = true; }
-      }
+      const gotSpark = this.addFuel();
       this.syncSparkBtn();
-      this.hint(gotSpark
+      const said = this.noteResult(true);      /* 升降档的提示优先 */
+      if (!said) this.hint(gotSpark
         ? `答对！✨ 星火到手 · 还有 ${this.sparks} 颗`
         : `答对！火种 ${this.sparkFuel}/${SPARK_COST} · 星火 ${this.sparks} 颗`, 2200);
+      if (src) this.clearWrong(src);          /* 错题池里来的题，答对就清掉 */
     } else {
       Sound.wrong();
       btn.classList.add('wrong');
@@ -1100,29 +1527,32 @@ const CinderUI = {
       this.miss++;
       this.G.gold += 12;
       if (kind === 'boss') this.bossLeft--;
-      this.hint(q.tip ? `答案：${right ? right.textContent : ''}` : '再想想～下次一定行', 2200);
-      /* 群英台地答错：记下来，首领波再考一次；卡上先写"选了这个为什么错"，再写正确思路 */
-      const lid = this.land && this.land.id;
-      if (lid === 'mix') {
-        if (!q.re) (this.mixWrong || (this.mixWrong = [])).push({ q, again: false });
-        const tip = h('div', { class: 'cd-qtip' });
-        if (o.why) tip.appendChild(h('div', {}, `❌ ${o.why}`));
-        if (q.tip) tip.appendChild(h('div', {}, `💡 ${q.tip}`));
-        if (tip.childNodes.length) card.appendChild(tip);
-        hold = o.why && q.tip ? 7500 : 5000;
-      } else if ((lid === 'math' || lid === 'sci') && q.tip) {
-        card.appendChild(h('div', { class: 'cd-qtip' }, q.tip));
-        hold = lid === 'math' ? 6500 : 4500;       /* 数学是分步过程，要看得久一点 */
+      const said = this.noteResult(false);      /* 降档提示优先，别被"答案"那句盖掉 */
+      /* 记下来：首领波先换着花样再考一次；群英台地在 mixQuestion 里读 mixWrong，别的大陆读 gameWrong */
+      if (!q.re) {
+        this.gameWrong.push({ q, again: false });
+        if (lid === 'mix') (this.mixWrong || (this.mixWrong = [])).push({ q, again: false });
       }
+      this.rememberWrong(q);
+      if (!said) this.hint(q.tip ? `答案：${right ? right.textContent : ''}` : '再想想～下次一定行', 2200);
+      /* 卡上先写"选了这个为什么错"，再写正确思路。群英台地错因最详细、数学是分步过程，停得久一点 */
+      const tip = h('div', { class: 'cd-qtip' });
+      if (o.why) tip.appendChild(h('div', {}, `❌ ${o.why}`));
+      if (q.tip) tip.appendChild(h('div', {}, `💡 ${q.tip}`));
+      if (tip.childNodes.length) card.appendChild(tip);
+      else hold = 1400;
+      if (o.why && q.tip) hold = 7500;
+      else if (q.tip) hold = lid === 'math' ? 6500 : lid === 'sci' ? 4500 : 4000;
     }
-      this.holdUntil = performance.now() + hold;      /* 讲解要停到什么时候：首领题等过了这个点再出 */
-      setTimeout(() => {
-        if (!this.win) return;
-        if (this.qRoot) this.qRoot.innerHTML = '';
-        if (kind === 'boss' && this.bossLeft > 0) {
+    this.holdUntil = performance.now() + hold;      /* 讲解要停到什么时候：首领题等过了这个点再出 */
+    setTimeout(() => {
+      if (!this.win) return;
+      if (this.qRoot) this.qRoot.innerHTML = '';
+      if (kind === 'boss' && this.bossLeft > 0) {
         this.askQuestion('boss');
       } else {
         this.G.paused = false;
+        if (kind === 'boss') this.bossEnd();
       }
     }, hold);
   },
@@ -1130,8 +1560,9 @@ const CinderUI = {
   skip(kind) {
     if (!this.win) return;
     this.pending = false;
+    this._src = null;
     if (this.qRoot) this.qRoot.innerHTML = '';
-    if (kind === 'boss' && this.bossLeft > 0) this.bossLeft--;
+    if (kind === 'boss') { if (this.bossLeft > 0) this.bossLeft--; this.bossEnd(); }
     this.G.paused = false;
   },
 
@@ -1228,7 +1659,9 @@ const CinderUI = {
               : wasDone ? `这片大陆已经征服 · 想练就接着重打`
               : `还剩 ${LEVELS - lv - 1} 关 · 下一关换新地形，首领更强`)
         : h('div', { class: 'tiny', style: 'margin-top:2px' }, `第 ${lv + 1} 关没守住，再试一次吧`),
-      h('div', { class: 'tiny' }, `答对 ${this.ok} 题 · 答错 ${this.miss} 题`),
+      h('div', { class: 'tiny' }, `答对 ${this.ok} 题 · 答错 ${this.miss} 题 · 其中快问答对 ${this.quickOk} 题`),
+      h('div', { class: 'tiny' }, (land.id !== 'mix' ? `难度 ${TIER_STARS[this.tier()]} · ` : '')
+        + `快问最长连对 ${this.quickBest}${this.cleared ? ` · 🔁 错题清零 ${this.cleared} 题` : ''}`),
       h('div', { class: 'tiny' }, coins ? `入账 ${coins}🪙` : ''),
       h('div', { class: 'modal-actions', style: 'margin-top:14px' },
         h('button', {
@@ -1280,6 +1713,7 @@ const CinderUI = {
     this.qRoot = null; this.toastEl = null; this.btnSpark = null;
     this.holdUntil = 0;                     /* 答错后讲解的停留截止时间（首领题会让它先停够） */
     this.pending = false; this.sparks = 0; this.sparkFuel = 0;
+    this.quick = null; this._src = null; this._nextQuick = 0; this._lastT = 0;   /* 没答完的快问直接作废 */
     document.body.classList.remove('cd-playing');
     if (typeof Sound !== 'undefined') Sound.stopSpeak();
   },

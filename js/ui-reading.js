@@ -6,18 +6,27 @@
  * ============================================================ */
 
 const EnRead = {
-  passage: null, idx: 0, correct: 0,
+  passage: null, idx: 0, correct: 0, lastId: '',
 
-  /* 顺序推进：优先没读过的，全读完后再循环 */
+  /* 顺序推进：优先没读过的；全读完后随机重温。
+   * 2026-12-19 修：原来"读完后按 reads.length 取下标"——已读 id 不重复记录，读完全部后
+   * 下标恒为 0，每天推荐的都是第 1 篇；改成随机抽一篇（不连着重复上一次那篇） */
   nextPassage() {
     const reads = (Store.state.enRead && Store.state.enRead.reads) || [];
-    return ENGLISH_READINGS.find(r => !reads.includes(r.id))
-      || ENGLISH_READINGS[reads.length % ENGLISH_READINGS.length];
+    const fresh = ENGLISH_READINGS.find(r => !reads.includes(r.id));
+    if (fresh) return fresh;
+    const pool = ENGLISH_READINGS.filter(r => r.id !== this.lastId);
+    return pool[Math.floor(Math.random() * pool.length)] || ENGLISH_READINGS[0];
+  },
+  isReplay() {
+    const reads = (Store.state.enRead && Store.state.enRead.reads) || [];
+    return reads.length >= ENGLISH_READINGS.length;
   },
 
   start() {
     Sound.stopSpeak();
     this.passage = this.nextPassage();
+    this.lastId = this.passage.id;
     this.idx = 0;
     this.correct = 0;
 setQuestSub('var(--accent)');
@@ -28,7 +37,7 @@ setQuestSub('var(--accent)');
   exitBtn() {
     return h('div', { class: 'quest-top' },
       h('button', { class: 'quest-exit', onclick: () => { Sound.stopSpeak(); showScreen('home'); renderHome(); } }, icon('x')),
-      h('div', { class: 'quest-prog' }, '📚 英语小短文')
+      h('div', { class: 'quest-prog' }, `📚 英语小短文 ${(Store.state.enRead.reads || []).length}/${ENGLISH_READINGS.length}${this.isReplay() ? ' · 🔁 重温模式' : ''}`)
     );
   },
 
@@ -201,7 +210,7 @@ setQuestSub('var(--accent)');
     root.appendChild(h('div', { class: 'card finish-card' },
       h('div', { class: 'finish-stamp' }, allOk ? '💯' : '📚'),
       h('div', { class: 'finish-title' }, `Reading ${this.correct} / ${total}`),
-      h('div', { class: 'finish-sub' }, `获得 +${gain} 🪙${(Store.state.today.mint.enread || 0) > 1 ? ' · 今日重刷，奖励递减' : ''} · 已读完 ${(Store.state.enRead.reads || []).length} 篇`),
+      h('div', { class: 'finish-sub' }, `获得 +${gain} 🪙${(Store.state.today.mint.enread || 0) > 1 ? ' · 今日重刷，奖励递减' : ''} · 已读完 ${(Store.state.enRead.reads || []).length}/${ENGLISH_READINGS.length} 篇${this.isReplay() ? ' · 已全部读完，随机重温' : ''}`),
       h('div', { class: 'finish-pet' }, `“${rnd(PET_LINES.praise)}” —— ${Store.state.pet.name}`),
       h('div', { class: 'row-gap' },
         h('button', { class: 'btn', style: 'flex:1', onclick: () => { Sound.tap(); this.start(); } }, '📖 再读一篇'),

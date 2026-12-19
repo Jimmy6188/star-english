@@ -589,6 +589,8 @@ function petSay(mood, ms = 2600) {
 function renderHome() {
   updateTop();
   const s = Store.state;
+  /* 伙伴新玩法（2026-12-19）：每天第一次渲染结算天赋、自动发现做完的委托 */
+  if (typeof PetExtra !== 'undefined') PetExtra.settle();
   const now = new Date();
   const hour = now.getHours();
   const hello = hour < 6 ? '夜深啦' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好';
@@ -606,16 +608,22 @@ function renderHome() {
   $('#pet-stage').textContent = `${kind.emoji} ${kind.name} · ${stageInfo.name}：${stageInfo.desc}`;
   const nextStage = PET_STAGES[stage + 1];
   const prog = $('#pet-progress');
+  const star = (typeof PetExtra !== 'undefined') ? PetExtra.starInfo(kind.id) : null;   /* 星光等级（满级后） */
   if (nextStage) {
     const from = PET_STAGES[stage].need, span = nextStage.need - from;
     const pct = Math.min(100, Math.round(((s.pet.fed - from) / span) * 100));
     prog.innerHTML = `<div class="bar slim"><i style="width:${pct}%"></i></div><div class="tiny">再喂 ${nextStage.need - s.pet.fed} 次进化成「${kind.stages[stage + 1].name}」</div>`;
+  } else if (star) {
+    /* 2026-12-19：最终形态不再封顶——继续喂能量块攒星星（星光等级），身上会发光 */
+    const pct = Math.round((star.into / star.need) * 100);
+    prog.innerHTML = `<div class="bar slim"><i style="width:${pct}%"></i></div><div class="tiny">⭐ 星光 Lv${star.lv}${star.lv ? ` · ${star.title}` : ''} · 再喂 ${star.left} 次点亮${star.lv ? '下一颗星' : '第 1 颗星'}</div>`;
   } else {
     prog.innerHTML = `<div class="tiny">已是最终形态，闪闪发光 ✨</div>`;
   }
+  if (star) petWrap.className = star.glow ? 'star-glow-' + star.glow : '';   /* 0 = 不发光，1~4 光环一档比一档亮 */
   const feedBtn = $('#btn-feed');
-  feedBtn.disabled = s.coins < Store.FEED_COST || !!nextStage === false;
-  feedBtn.textContent = nextStage ? `🍞 喂能量块 (${Store.FEED_COST}🪙)` : '⭐ 已满级';
+  feedBtn.disabled = s.coins < Store.FEED_COST;
+  feedBtn.textContent = nextStage ? `🍞 喂能量块 (${Store.FEED_COST}🪙)` : `🍞 喂能量块 · 攒星光 (${Store.FEED_COST}🪙)`;
 
   /* 台词 */
   let line;
@@ -707,8 +715,9 @@ function renderHome() {
   const enSlot = $('#enread-slot');
   if (enSlot && typeof ENGLISH_READINGS !== 'undefined') {
     const reads = (s.enRead && s.enRead.reads) || [];
-    const nextP = ENGLISH_READINGS.find(r => !reads.includes(r.id))
-      || ENGLISH_READINGS[reads.length % ENGLISH_READINGS.length];
+    /* 读完全部后随机重温（2026-12-19 修：原来按 reads.length 取下标，读完后每天都是第 1 篇） */
+    const enReplay = reads.length >= ENGLISH_READINGS.length;
+    const nextP = (typeof EnRead !== 'undefined' && EnRead.nextPassage()) || ENGLISH_READINGS[0];
     const enDoneToday = !!s.today.enReadDone;
     enSlot.innerHTML = '';
     enSlot.appendChild(h('div', { class: 'card math-card subj', style: '--sub:var(--accent)' },
@@ -716,7 +725,7 @@ function renderHome() {
         h('span', { class: 'math-emoji' }, '📚'),
         h('div', { class: 'math-info' },
           h('div', { style: 'font-weight:800' }, enDoneToday ? '今日短文已读完 ✅' : '今日英语小短文'),
-          h('div', { class: 'tiny' }, `《${nextP.title}》 · ${nextP.level} · 2 判断 + 2 填空`)
+          h('div', { class: 'tiny' }, `《${nextP.title}》 · ${nextP.level} · 2 判断 + 2 填空 · 已读 ${reads.length}/${ENGLISH_READINGS.length}${enReplay ? ' · 🔁 已读完，重温模式' : ''}`)
         ),
         h('button', { class: 'btn btn-main small', onclick: () => { Sound.tap(); EnRead.start(); } }, enDoneToday ? '再读一篇' : '去读')
       )
@@ -751,7 +760,7 @@ function renderHome() {
         h('span', { class: 'math-emoji' }, '💬'),
         h('div', { class: 'math-info' },
           h('div', { style: 'font-weight:800' }, 'KET 补全对话'),
-          h('div', { class: 'tiny' }, `剑桥 A2 题型启蒙 · 已练 ${ketDone}/${KET_DIALOGUES.length} 段 · 每段 +4 🪙`)
+          h('div', { class: 'tiny' }, `剑桥 A2 题型启蒙 · 已练 ${ketDone}/${KET_DIALOGUES.length} 段 · 每段 +4 🪙${ketDone >= KET_DIALOGUES.length ? ' · 🔁 已练完，重温模式' : ''}`)
         ),
         h('button', { class: 'btn btn-main small', onclick: () => { Sound.tap(); KETUI.start(); } }, '去练')
       )
@@ -899,6 +908,14 @@ function renderHome() {
       }
     }
   }
+
+  /* 伙伴今日委托卡（2026-12-19）：任务下面，做到就自动打勾 */
+  if (typeof PetExtra !== 'undefined') PetExtra.renderHome();
+
+  /* 每日加餐：窄屏画快捷条；宽屏不出快捷条、把下面的加餐分组默认展开——两种宽度都是单栏顺序往下滚 */
+  renderExtrasStrip();
+  const extrasGrp = $('#extras-grp');
+  if (extrasGrp && window.innerWidth >= 1100 && extrasGrp.dataset.userToggled !== '1') extrasGrp.open = true;
 
   /* 成长足迹卡 */
   const growSlot = $('#growth-slot');
@@ -1219,23 +1236,35 @@ function openCnHub() {
 
 function bindHome() {
   $('#btn-feed').addEventListener('click', () => {
+    const starBefore = (typeof PetExtra !== 'undefined') ? PetExtra.starLv(Store.state.pet.kind) : 0;
     const r = Store.feedPet();
     if (!r) { toast('金币不够啦，先去做任务吧'); return; }
     const c = centerOf($('#pet-wrap'));
+    const starAfter = (typeof PetExtra !== 'undefined') ? PetExtra.starLv(Store.state.pet.kind) : 0;
     if (r.evolved) {
       Sound.evolve();
       burst(c.x, c.y, { count: 26, emojis: ['✨', '⭐', '🌟', '💥'], power: 130 });
       toast(`${Store.state.pet.name} 进化成「${Store.petKind().stages[r.stage].name}」啦！`);
       petSay('sparkle', 4000);   /* v37：进化演出 */
+    } else if (starAfter > starBefore) {
+      /* 2026-12-19：满级后攒出一颗星 */
+      Sound.evolve();
+      burst(c.x, c.y, { count: 24, emojis: ['⭐', '🌟', '✨', '💫'], power: 120 });
+      toast(`⭐ ${Store.state.pet.name} 点亮了第 ${starAfter} 颗星——${PetExtra.starTitle(starAfter)}！`);
+      petSay('sparkle', 4000);
     } else {
       Sound.coin();
       burst(c.x, c.y, { count: 10, emojis: ['💛', '✨'], power: 70 });
+      if (r.free) toast(`🔥 龙息节能：这一顿免费！省下 ${Store.FEED_COST} 🪙`);
       $('#pet-bubble').textContent = rnd(PET_LINES.feed);
       petSay('happy');           /* v37：喂食开心 */
     }
     renderHome();
   });
   const wBtn = $('#btn-wardrobe'), bBtn = $('#btn-box'), pBtn = $('#btn-pet-swap');
+  /* 加餐分组：孩子自己开合过就尊重他；宽屏自动展开只在没动过时生效（见 renderHome） */
+  const extrasGrp = $('#extras-grp');
+  if (extrasGrp) extrasGrp.addEventListener('toggle', () => { extrasGrp.dataset.userToggled = '1'; });
   if (wBtn) wBtn.addEventListener('click', () => { Sound.tap(); Extras.openWardrobe(); });
   if (bBtn) bBtn.addEventListener('click', () => { Sound.tap(); Extras.openBox(); });
   if (pBtn) pBtn.addEventListener('click', () => { Sound.tap(); Extras.openWardrobe(); });
@@ -1610,6 +1639,9 @@ function renderParent() {
       onclick: () => { Sound.tap(); showWeeklyReport(); }
     }, '📋 本周学习周报（打卡 / 用时 / 薄弱项 / 建议）')
   ));
+
+  /* 内容余量（2026-12-19）：各模块一次性内容还剩多少，读完的标"重温中" */
+  root.appendChild(renderContentStock());
 
   /* 知识地图（v42）：错题 → 知识点 → 需要先会什么 */
   if (typeof KP !== 'undefined') {
@@ -2356,6 +2388,99 @@ function nextGoal() {
     prog: Math.min(1, (s.today.newDone + s.today.revDone) / Math.max(1, s.settings.dailyNew + s.settings.dailyReview))
   });
   return cands.sort((a, b) => b.prog - a.prog)[0];
+}
+
+/* 每日加餐快捷条（2026-12-19）：9 张加餐卡排在 13 个学科瓦片下面（1200 宽的平板上要滚到 1600px 才看得到），
+ * 孩子找不到。窄屏（<1100px）：在学科宫格上方放一条可横滑的小卡片，点一下直接进对应模块，完整分组默认收起；
+ * 宽屏（≥1100px）：不出快捷条，页面保持单栏顺序"宫格 → 展开的加餐分组"（宽屏双栏做过一版，家长嫌视觉乱，已撤） */
+const EXTRAS_STRIP = [
+  ['enread-slot', '英语短文'], ['ket-slot', 'KET 对话'], ['sentence-slot', '句子默写'], ['ketword-slot', 'KET 词汇站'],
+  ['scene-slot', '场景词卡'], ['voice-slot', '口语星系'], ['poemaday-slot', '每日一诗'], ['junior-slot', '每日一星'], ['atlas-slot', '历史地图']
+];
+function renderExtrasStrip() {
+  const strip = $('#extras-strip');
+  if (!strip) return;
+  const row = h('div', { class: 'extras-strip' });
+  EXTRAS_STRIP.forEach(([id, name]) => {
+    const slot = $('#' + id);
+    if (!slot || !slot.children.length) return;
+    const go = slot.querySelector('button.btn-main');
+    const emoji = (slot.querySelector('.math-emoji') || {}).textContent || '✨';
+    const info = (slot.querySelector('.tiny') || {}).textContent || '';
+    const prog = /(已[\u4e00-\u9fa5]{0,4}\s?\d+\s*\/\s*\d+|[⭐🌑📖][^\s·]*|今日[^\s·]{2,8})/.exec(info);
+    row.appendChild(h('button', {
+      class: 'extras-chip', title: info,
+      onclick: () => {
+        Sound.tap();
+        if (id === 'junior-slot') {
+          /* 每日一星是在首页卡片上读的：展开加餐并滚到那张卡（闪一下），不替孩子点"看懂了" */
+          const grp = $('#extras-grp');
+          if (grp) grp.open = true;
+          const card = slot.querySelector('.card');
+          if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            card.classList.add('card-flash');
+            setTimeout(() => card.classList.remove('card-flash'), 1800);
+          }
+          return;
+        }
+        if (go) go.click();
+      }
+    },
+      h('b', {}, `${emoji} ${name}`),
+      h('span', { class: 'tiny' }, prog ? prog[1] : '进入')));
+  });
+  strip.innerHTML = '';
+  if (row.children.length) strip.appendChild(h('div', { class: 'card extras-strip-card' },
+    h('div', { class: 'sec-title', style: 'margin-bottom:8px' }, '🎓 每日加餐'),
+    row));
+}
+
+/* 内容余量表（2026-12-19）：家长一眼看到每个"内容有限"的模块孩子还剩多少没学；刷完的在末尾标"重温中" */
+function contentStockRows() {
+  const s = Store.state;
+  const rows = [];
+  const add = (name, done, total, note) => { if (total > 0) rows.push({ name, done: Math.min(done, total), total, note: note || '' }); };
+  const c = s.chinese;
+  add('语文阅读', (c.reads || []).length, CN_READINGS.length);
+  add('小古文', (c.guwen || []).length, CN_GUWEN.length);
+  add('古诗词星图', cnStarCount(), CN_POEMS.length);
+  add('英语小短文', ((s.enRead && s.enRead.reads) || []).length, ENGLISH_READINGS.length);
+  add('KET 补全对话', ((s.ket && s.ket.done) || []).length, KET_DIALOGUES.length);
+  add('KET 词汇站', Object.keys((s.ketwords && s.ketwords.learned) || {}).length, KET_WORDS.length);
+  add('英语句子默写', ((s.sentence && s.sentence.done) || []).length, SENTENCE_BANK.length);
+  add('场景词卡', Object.keys((s.scene && s.scene.words) || {}).length, SCENE_CARDS.reduce((n, x) => n + x.words.length, 0));
+  add('每日一星', Object.keys((s.junior && s.junior.seen) || {}).length, JUNIOR_CARDS.length);
+  /* 按课时推进的学科：一节课答完算学过一节 */
+  [['science', '科学'], ['daofa', '道法'], ['writing', '写作'], ['math-kp', '知识点闯关'], ['junior-prep', '初中预习']].forEach(([id, name]) => {
+    const data = { science: typeof SCIENCE_DATA !== 'undefined' && SCIENCE_DATA, daofa: typeof DAOFA_DATA !== 'undefined' && DAOFA_DATA,
+      writing: typeof WRITING_DATA !== 'undefined' && WRITING_DATA, 'math-kp': typeof MATH_KP_DATA !== 'undefined' && MATH_KP_DATA,
+      'junior-prep': typeof JUNIOR_PREP_DATA !== 'undefined' && JUNIOR_PREP_DATA }[id];
+    if (!data || !Array.isArray(data.units)) return;
+    const lessons = data.units.reduce((a, u) => a.concat(u.lessons || []), []);
+    const done = (s.subjects && s.subjects[id] && s.subjects[id].done) || {};
+    add(name, lessons.filter(l => done[l.id] > 0).length, lessons.length);
+  });
+  return rows;
+}
+function renderContentStock() {
+  const rows = contentStockRows();
+  const doneAll = rows.filter(r => r.done >= r.total).length;
+  const low = rows.filter(r => r.total - r.done <= 5 && r.done < r.total).length;
+  return h('div', { class: 'card' },
+    h('div', { class: 'sec-title' }, '📚 内容余量'),
+    h('div', { class: 'tiny', style: 'margin-bottom:8px' },
+      `各模块"一次性内容"的进度。读完的模块会进入随机重温（不发新内容）；${low ? `有 ${low} 项只剩不到 5 个新内容，` : ''}${doneAll ? `${doneAll} 项已在重温。` : ''}`),
+    h('div', { class: 'stock-list' }, rows.map(r => {
+      const left = r.total - r.done;
+      const pct = Math.round((r.done / r.total) * 100);
+      return h('div', { class: 'stock-row' },
+        h('span', { class: 'stock-name' }, r.name),
+        h('span', { class: 'stock-bar' }, h('i', { style: 'width:' + pct + '%' })),
+        h('span', { class: 'stock-num' + (left ? '' : ' done') }, `${r.done}/${r.total}${left ? '' : ' 重温中'}`)
+      );
+    }))
+  );
 }
 
 function renderGrowthCard(slot) {

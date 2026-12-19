@@ -16,8 +16,9 @@
  *      汉化补丁 zh-cn.js（像素字体只认 ASCII，改用系统字体画中文）+ 锁雪原 + 波间答题赚星火 + Boss 三题破盾；
  *      vendor/cinderwatch/ 存放原版 index.html 与 LICENSE（未改渲染，仅加脚本与 biomeFor 锁定）
  * v50：城堡攻防战 3D 小样——类皇室战争的实时双路攻防 + 答题出兵（答对正常出兵 / 答错出"小哭包" / 连对 3 题智慧祝福攻击翻倍 / 时间到推塔数相同比塔的剩余血量；金币 胜 6 平 3 负 1；画面全部代码现画零图片文件；电脑⚡速度按难度模拟调到孩子的 0.3 倍；新增 ui-battle）
- * v52：信标远征五片大陆全部开通——一关一局（每片 3 关×5 波，守住第 N 关才开第 N+1 关，三关全守=征服）+ 数字峡谷·数学（口算/竖式/单位换算/周长面积/应用题，答错写分步讲解）+ 星尘火山·科学（先出科学星系学过的课，判断→四选一）+ 群英台地·四科混合拔高（题型轮换、错误选项按真实错因编写、答错的题首领波再考）；科学题库 81→185 题，新题放新文件 data-science-plus（另 40 道拔高题只给群英台地）；游戏模块每日各 5 次（GAME_DAILY）；修单词保卫战三上无法展开、环球求知号大洲大洋怎么点都"没点中"（全量重预缓存，新增 data-science-plus） */
-const CACHE = 'star-english-v52';
+ * v52：信标远征五片大陆全部开通——一关一局（每片 3 关×5 波，守住第 N 关才开第 N+1 关，三关全守=征服）+ 数字峡谷·数学（口算/竖式/单位换算/周长面积/应用题，答错写分步讲解）+ 星尘火山·科学（先出科学星系学过的课，判断→四选一）+ 群英台地·四科混合拔高（题型轮换、错误选项按真实错因编写、答错的题首领波再考）；科学题库 81→185 题，新题放新文件 data-science-plus（另 40 道拔高题只给群英台地）；游戏模块每日各 5 次（GAME_DAILY）；修单词保卫战三上无法展开、环球求知号大洲大洋怎么点都"没点中"（全量重预缓存，新增 data-science-plus）
+ * v53：伙伴新玩法（星光等级/今日委托/伙伴天赋/伙伴故事，新增 ui-pets）+ 信标远征加题量加难度（快问/扫尾连问/三档题型+自适应/错题来袭，新增 data-exped）+ 内容大补充（小古文 40→83、语文阅读 36→56、KET 对话 40→100、英语短文 36→56、每日一星 60→96，新增 data-guwen-plus / data-read-plus / data-enread-plus / data-ket-plus / data-junior-plus）+ 重温模式提示 + 窄屏加餐快捷条 + 家长面板内容余量表（全量重预缓存） */
+const CACHE = 'star-english-v53';
 const ASSETS = [
   './',
   './index.html',
@@ -38,17 +39,22 @@ const ASSETS = [
   './js/data-chinese.js',
   './js/data-poems-extra.js',
   './js/data-kp.js',
+  './js/data-guwen-plus.js',
+  './js/data-read-plus.js',
+  './js/data-enread-plus.js',
   './js/ui-subject.js',
   './js/data-science.js',
   './js/data-science-plus.js',
   './js/data-daofa.js',
   './js/data-math-kp.js',
   './js/data-junior.js',
+  './js/data-junior-plus.js',
   './js/ui-chinese.js',
   './js/ui-reading.js',
   './js/data-sentence.js',
   './js/ui-sentence.js',
   './js/data-ket.js',
+  './js/data-ket-plus.js',
   './js/ui-ket.js',
   './js/data-ketwords.js',
   './js/data-scene.js',
@@ -70,8 +76,10 @@ const ASSETS = [
   './js/data-writing.js',
   './js/ui-writing.js',
   './js/data-arena.js',
+  './js/data-exped.js',
   './js/ui-arena.js',
   './js/ui-extras.js',
+  './js/ui-pets.js',
   './js/app.js',
   './fonts/baloo2-latin.woff2',
   './fonts/baloo2-latin-800.woff2',

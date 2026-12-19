@@ -34,7 +34,7 @@ const KETUI = {
       h('div', { class: 'splash-sub' }, `${this.items.length} 段小对话 · 每段缺一句，四选一补全`),
       h('div', { class: 'intro-zh', style: 'margin-top:6px;line-height:1.8' },
         '这是剑桥 KET 考试里的经典题型。诀窍：先看挖空的前后两句在说什么，再选最接得上话的那句。选完听听完整对话哦。'),
-      h('div', { class: 'tiny', style: 'margin-top:6px' }, `已练过 ${done.length}/${KET_DIALOGUES.length} 段 · 每段答对 +4 🪙 全对再 +6`),
+      h('div', { class: 'tiny', style: 'margin-top:6px' }, `已练过 ${done.length}/${KET_DIALOGUES.length} 段 · 每段答对 +4 🪙 全对再 +6${done.length >= KET_DIALOGUES.length ? ' · 🔁 已练完，重温模式' : ''}`),
       h('button', { class: 'btn btn-main big', style: 'margin-top:12px', onclick: () => { Sound.tap(); this.next(); } }, '开始 →')
     ));
   },
